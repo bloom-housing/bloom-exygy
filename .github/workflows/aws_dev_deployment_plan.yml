@@ -2,6 +2,7 @@ name: Dev Tofu Plan
 env:
   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   WORKING_DIR: "./infra/tofu_root_modules/bloom_dev"
+  TF_VAR_aws_profile: "bloom-terraform-cicd-actions"
 on:
   issue_comment:
     types: [created, edited, deleted]
