@@ -268,6 +268,7 @@ module "ecs_dbseed_task" {
   ]
 
   source = "./ecs_tasks/ecs_dbseed_task"
+  count  = var.bloom_dbseed_image == "" ? 0 : 1
 
   aws_profile         = var.aws_profile
   aws_region          = var.aws_region

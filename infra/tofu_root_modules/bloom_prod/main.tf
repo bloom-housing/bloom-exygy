@@ -104,8 +104,7 @@ module "bloom_deployment" {
   #  allowed_cidr_range        = "172.31.0.0/16"         # default
   #}
 
-  bloom_dbinit_image = "ghcr.io/bloom-housing/bloom/dbinit:gitsha-${var.git_sha}"
-  bloom_dbseed_image = "ghcr.io/bloom-housing/bloom/dbseed:gitsha-${var.git_sha}"
+  bloom_dbinit_image      = "ghcr.io/bloom-housing/bloom/dbinit:gitsha-${var.git_sha}"
   bloom_dbinit_run_number = 2
 
   bloom_api_image = "ghcr.io/bloom-housing/bloom/api:gitsha-${var.git_sha}"
