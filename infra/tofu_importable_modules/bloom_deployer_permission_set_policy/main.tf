@@ -12,6 +12,7 @@ locals {
     "${var.managed_policy_name_prefix}-compute"           = data.aws_iam_policy_document.compute.json
     "${var.managed_policy_name_prefix}-data-stores"       = data.aws_iam_policy_document.data_stores.json
     "${var.managed_policy_name_prefix}-platform-services" = data.aws_iam_policy_document.platform_services.json
+    "${var.managed_policy_name_prefix}-state"             = data.aws_iam_policy_document.state.json
   }
 }
 
