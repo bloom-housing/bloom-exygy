@@ -16,8 +16,7 @@ env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   WORKING_DIR: ./infra/tofu_root_modules/bloom_prod
   TF_VAR_aws_profile: ""
-  AWS_REGION: us-west-2
-  # TODO: confirm this role exists in the prod account (966936071156).
+  AWS_REGION: us-east-1
   AWS_ROLE_ARN: arn:aws:iam::966936071156:role/bloom-terraform-cicd-actions
   MERGE_METHOD: squash
 
