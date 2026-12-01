@@ -14,6 +14,7 @@ variable "bloom_dbseed_image" {
   description = "Container image for the Bloom dbseed process. Leave empty to disable running the dbseed process."
   default     = ""
 }
+
 variable "bloom_dbseed_run_number" {
   type        = number
   description = "The run number is used to trigger additional runs of the dbseed process. The dbseed process will not be re-triggered unless the run number is changed."

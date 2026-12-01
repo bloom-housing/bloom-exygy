@@ -75,7 +75,7 @@ resource "null_resource" "bloom_dbseed_run" {
           --cluster ${var.aws_ecs_cluster_arn} \
           --launch-type FARGATE \
           --task-definition ${aws_ecs_task_definition.bloom_dbseed[0].arn} \
-          --network-configuration "awsvpcConfiguration={subnets=[${join(",", [for s in var.aws_private_subnet_ids : s.id])}],securityGroups=[${var.aws_security_group_id}],assignPublicIp=DISABLED}" \
+          --network-configuration "awsvpcConfiguration={subnets=[${join(",", var.aws_private_subnet_ids)}],securityGroups=[${var.aws_security_group_id}],assignPublicIp=DISABLED}" \
           --query 'tasks[0].taskArn' \
           --output text
       )"
