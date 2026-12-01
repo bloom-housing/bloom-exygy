@@ -1,36 +1,285 @@
-name: AWS Prod Deployment
+name: AWS Prodlike Deployment
+
+# PR-comment driven deploys for the prod environment:
+#   1. Comment "tofu plan" on a PR  -> runs a plan and posts it as a PR comment.
+#   2. Approve the PR, then comment "tofu apply" -> waits for approval on the
+#      `production` environment, applies, and on success merges the PR so main
+#      always matches what is deployed. On failure the errors are posted to the PR.
 
 on:
-  repository_dispatch:
-    types: [main-updated]
-  workflow_dispatch:  # manual trigger
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  WORKING_DIR: ./infra/tofu_root_modules/bloom_prod
+  TF_VAR_aws_profile: ""
+  AWS_REGION: us-west-2
+  # TODO: confirm this role exists in the prod account (966936071156).
+  AWS_ROLE_ARN: arn:aws:iam::966936071156:role/bloom-terraform-cicd-actions
+  MERGE_METHOD: squash
 
 jobs:
-  tf_code_check:
-    name: Terraform Validation and Build
+  # ---------------------------------------------------------------------------
+  # tofu plan
+  # ---------------------------------------------------------------------------
+  plan:
+    name: Tofu Plan
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, 'tofu plan') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: tofu-prod-plan-${{ github.event.issue.number }}
+      cancel-in-progress: true
 
     steps:
-    - uses: actions/checkout@v2.5.0
-      with:
-        repository: bloom-housing/bloom
-        path: './bloom'
+      - name: React to comment
+        run: |
+          gh api --method POST \
+            "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=+1 >/dev/null
 
-    - name: Configure AWS Credentials Action for GitHub actions
-      uses: aws-actions/configure-aws-credentials@v1
-      with:
-        aws-access-key-id: ${{ secrets.PROD_DEPLOYER_AWS_ACCESS_KEY }}
-        aws-secret-access-key: ${{ secrets.PROD_DEPLOYER_AWS_SECRET_ACCESS_KEY }}
-        aws-region: us-west-2
-    - name: Terraform Init, Plan, And Apply
-      run: |
-        echo `pwd`
-        echo "tfpath ./infra/tofu_root_modules/bloom_prod"
-        echo "** Running Terraform Init **"
-        terraform init
+      - name: Get PR details
+        id: pr
+        run: |
+          gh api "repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}" > pr.json
+          echo "head_sha=$(jq -r .head.sha pr.json)" >> "$GITHUB_OUTPUT"
+          echo "head_repo=$(jq -r .head.repo.full_name pr.json)" >> "$GITHUB_OUTPUT"
 
-        echo "** Running Terraform Validate **"
-        terraform validate
+      - name: Reject fork PRs
+        if: steps.pr.outputs.head_repo != github.repository
+        run: |
+          echo "::error::Plans only run for branches in ${{ github.repository }}, not forks."
+          exit 1
 
-        echo "** Running Terraform Plan **"
-        terraform plan -var git_sha=${{ github.event.client_payload.sha }}
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_sha }}
+
+      - name: Get bloom main SHA
+        id: bloom_sha
+        run: |
+          sha="$(git ls-remote https://github.com/bloom-housing/bloom.git refs/heads/main | cut -f1)"
+          [ -n "$sha" ] || { echo "::error::could not resolve bloom-housing/bloom main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: tofu-plan-${{ github.run_id }}
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+
+      - name: Tofu Plan
+        id: plan
+        working-directory: ${{ env.WORKING_DIR }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          {
+            tofu fmt -check -recursive ../../ &&
+            tofu init -input=false -no-color &&
+            tofu validate -no-color &&
+            tofu plan -input=false -no-color \
+              -var git_sha=${{ steps.bloom_sha.outputs.sha }} \
+              -out=plan.bin
+          } 2>&1 | tee output.txt
+
+      - name: Comment plan on PR
+        if: always() && steps.plan.outcome != 'skipped'
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          OUTCOME: ${{ steps.plan.outcome }}
+        run: |
+          if [ "$OUTCOME" = success ]; then
+            status='✅ succeeded'
+            tofu show -no-color plan.bin > output.txt
+          else
+            status='❌ failed'
+          fi
+          [ -s output.txt ] || echo 'No output was produced. Check the workflow logs.' > output.txt
+          {
+            echo "## OpenTofu Plan (bloom_prod) $status"
+            echo
+            echo "Commit: \`${{ steps.pr.outputs.head_sha }}\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
+            echo
+            echo '```hcl'
+            # GitHub comments are capped at 65,536 characters; keep the end where the summary/errors are.
+            tail -c 60000 output.txt
+            echo '```'
+            echo
+            echo "*Requested by @${{ github.event.comment.user.login }} · [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})*"
+          } > comment.md
+          gh pr comment "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --body-file comment.md
+
+      - name: Fail if plan failed
+        if: steps.plan.outcome == 'failure'
+        run: exit 1
+
+  # ---------------------------------------------------------------------------
+  # tofu apply: pre-flight checks (run before asking for environment approval)
+  # ---------------------------------------------------------------------------
+  apply-check:
+    name: Tofu Apply Checks
+    if: >-
+      github.event.issue.pull_request &&
+      startsWith(github.event.comment.body, 'tofu apply') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    outputs:
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+
+    steps:
+      - name: React to comment
+        run: |
+          gh api --method POST \
+            "repos/${{ github.repository }}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=+1 >/dev/null
+
+      - name: Check PR is ready to apply
+        id: pr
+        run: |
+          set -euo pipefail
+          repo="${{ github.repository }}"
+          number="${{ github.event.issue.number }}"
+          errors=()
+
+          gh api "repos/$repo/pulls/$number" > pr.json
+          head_sha="$(jq -r .head.sha pr.json)"
+          base_ref="$(jq -r .base.ref pr.json)"
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
+
+          [ "$(jq -r .state pr.json)" = open ] || errors+=("PR is not open.")
+          [ "$(jq -r .head.repo.full_name pr.json)" = "$repo" ] || errors+=("PR is from a fork.")
+          [ "$base_ref" = main ] || errors+=("PR must target \`main\` (targets \`$base_ref\`).")
+
+          decision="$(gh pr view "$number" --repo "$repo" --json reviewDecision --jq .reviewDecision)"
+          [ "$decision" = APPROVED ] || errors+=("PR is not approved (review decision: \`${decision:-none}\`).")
+
+          # Applying a branch that is behind main would roll back whatever main last deployed.
+          behind="$(gh api "repos/$repo/compare/$base_ref...$head_sha" --jq .behind_by)"
+          [ "$behind" = 0 ] || errors+=("Branch is $behind commit(s) behind \`$base_ref\`. Update the branch and run \`tofu plan\` again.")
+
+          if [ ${#errors[@]} -gt 0 ]; then
+            {
+              echo "## ⛔ OpenTofu Apply (bloom_prod) blocked"
+              echo
+              printf -- '- %s\n' "${errors[@]}"
+            } > comment.md
+            gh pr comment "$number" --repo "$repo" --body-file comment.md
+            exit 1
+          fi
+
+  # ---------------------------------------------------------------------------
+  # tofu apply: gated on the `production` environment's required reviewers
+  # ---------------------------------------------------------------------------
+  apply:
+    name: Tofu Apply
+    needs: apply-check
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      id-token: write
+      contents: write       # merge the PR
+      pull-requests: write
+      issues: write
+    concurrency:
+      group: tofu-prod-apply
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.apply-check.outputs.head_sha }}
+
+      - name: Get bloom main SHA
+        id: bloom_sha
+        run: |
+          sha="$(git ls-remote https://github.com/bloom-housing/bloom.git refs/heads/main | cut -f1)"
+          [ -n "$sha" ] || { echo "::error::could not resolve bloom-housing/bloom main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: tofu-apply-${{ github.run_id }}
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+
+      - name: Tofu Apply
+        id: apply
+        working-directory: ${{ env.WORKING_DIR }}
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          {
+            tofu init -input=false -no-color &&
+            tofu apply -input=false -no-color -auto-approve \
+              -var git_sha=${{ steps.bloom_sha.outputs.sha }}
+          } 2>&1 | tee output.txt
+
+      - name: Merge PR
+        id: merge
+        if: steps.apply.outcome == 'success'
+        env:
+          PR_TITLE: ${{ github.event.issue.title }}   # via env, never inline: titles are user input
+        run: |
+          # Passing sha makes the merge fail if the branch moved after the apply started.
+          gh api --method PUT "repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/merge" \
+            -f merge_method="$MERGE_METHOD" \
+            -f sha="${{ needs.apply-check.outputs.head_sha }}" \
+            -f commit_title="$PR_TITLE (#${{ github.event.issue.number }})"
+
+      - name: Comment result on PR
+        if: always() && steps.apply.outcome != 'skipped'
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          APPLY_OUTCOME: ${{ steps.apply.outcome }}
+          MERGE_OUTCOME: ${{ steps.merge.outcome }}
+        run: |
+          if [ "$APPLY_OUTCOME" != success ]; then
+            status='❌ failed — PR left open'
+          elif [ "$MERGE_OUTCOME" != success ]; then
+            status='⚠️ applied, but merging the PR failed — merge it manually so main matches prod'
+          else
+            status='✅ applied and merged'
+          fi
+          [ -s output.txt ] || echo 'No output was produced. Check the workflow logs.' > output.txt
+          {
+            echo "## OpenTofu Apply (bloom_prod) $status"
+            echo
+            echo "Commit: \`${{ needs.apply-check.outputs.head_sha }}\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
+            echo
+            echo '<details><summary>Apply output</summary>'
+            echo
+            echo '```hcl'
+            tail -c 60000 output.txt
+            echo '```'
+            echo '</details>'
+            echo
+            echo "*Requested by @${{ github.event.comment.user.login }} · [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})*"
+          } > comment.md
+          gh pr comment "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --body-file comment.md
+
+      - name: Fail if apply or merge failed
+        if: steps.apply.outcome == 'failure' || steps.merge.outcome == 'failure'
+        run: exit 1
