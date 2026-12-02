@@ -67,13 +67,6 @@ jobs:
         with:
           ref: ${{ steps.pr.outputs.head_sha }}
 
-      - name: Get bloom main SHA
-        id: bloom_sha
-        run: |
-          sha="$(git ls-remote https://github.com/bloom-housing/bloom.git refs/heads/main | cut -f1)"
-          [ -n "$sha" ] || { echo "::error::could not resolve bloom-housing/bloom main"; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -90,13 +83,25 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
+
+          # Keep whatever image is already in prod; only aws_prod_image_deploy.yml changes it.
+          deployed_git_sha() {
+            local sha
+            if ! sha="$(tofu output -raw deployed_git_sha 2>/dev/null)" || ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ERROR: could not read a valid deployed_git_sha from tofu state (got '${sha:-}')." >&2
+              echo "Run the 'AWS Prodlike Image Deploy' workflow once with the current image SHA to record it." >&2
+              return 1
+            fi
+            echo "$sha"
+          }
+
           {
             tofu fmt -check -recursive ../../ &&
             tofu init -input=false -no-color &&
             tofu validate -no-color &&
-            tofu plan -input=false -no-color \
-              -var git_sha=${{ steps.bloom_sha.outputs.sha }} \
-              -out=plan.bin
+            git_sha="$(deployed_git_sha)" &&
+            echo "git_sha=$git_sha" >> "$GITHUB_OUTPUT" &&
+            tofu plan -input=false -no-color -var "git_sha=$git_sha" -out=plan.bin
           } 2>&1 | tee output.txt
 
       - name: Comment plan on PR
@@ -115,7 +120,7 @@ jobs:
           {
             echo "## OpenTofu Plan (bloom_prod) $status"
             echo
-            echo "Commit: \`${{ steps.pr.outputs.head_sha }}\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
+            echo "Commit: \`${{ steps.pr.outputs.head_sha }}\` · bloom image SHA (currently deployed, unchanged): \`${{ steps.plan.outputs.git_sha }}\`"
             echo
             echo '```hcl'
             # GitHub comments are capped at 65,536 characters; keep the end where the summary/errors are.
@@ -220,13 +225,6 @@ jobs:
         with:
           ref: ${{ needs.apply-check.outputs.head_sha }}
 
-      - name: Get bloom main SHA
-        id: bloom_sha
-        run: |
-          sha="$(git ls-remote https://github.com/bloom-housing/bloom.git refs/heads/main | cut -f1)"
-          [ -n "$sha" ] || { echo "::error::could not resolve bloom-housing/bloom main"; exit 1; }
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -243,10 +241,23 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
+
+          # Keep whatever image is already in prod; only aws_prod_image_deploy.yml changes it.
+          deployed_git_sha() {
+            local sha
+            if ! sha="$(tofu output -raw deployed_git_sha 2>/dev/null)" || ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+              echo "ERROR: could not read a valid deployed_git_sha from tofu state (got '${sha:-}')." >&2
+              echo "Run the 'AWS Prodlike Image Deploy' workflow once with the current image SHA to record it." >&2
+              return 1
+            fi
+            echo "$sha"
+          }
+
           {
             tofu init -input=false -no-color &&
-            tofu apply -input=false -no-color -auto-approve \
-              -var git_sha=${{ steps.bloom_sha.outputs.sha }}
+            git_sha="$(deployed_git_sha)" &&
+            echo "git_sha=$git_sha" >> "$GITHUB_OUTPUT" &&
+            tofu apply -input=false -no-color -auto-approve -var "git_sha=$git_sha"
           } 2>&1 | tee output.txt
 
       # The "approval" that unlocks merging: a commit status on the exact commit that was
@@ -281,7 +292,7 @@ jobs:
           {
             echo "## OpenTofu Apply (bloom_prod) $status"
             echo
-            echo "Commit: \`$HEAD_SHA\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
+            echo "Commit: \`$HEAD_SHA\` · bloom image SHA (currently deployed, unchanged): \`${{ steps.apply.outputs.git_sha }}\`"
             echo
             echo '<details><summary>Apply output</summary>'
             echo
