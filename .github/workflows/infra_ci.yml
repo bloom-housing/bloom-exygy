@@ -21,15 +21,13 @@ jobs:
       - name: Check out Git repository
         uses: actions/checkout@v6
 
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+
       - name: Check tofu fmt
         shell: bash
         run: |
-          if ! docker container run --rm \
-               -v ./infra:/infra \
-               --workdir /infra \
-               --entrypoint tofu \
-               ghcr.io/${{ github.repository }}/infra-dev:latest \
-               fmt -check -diff -recursive
+          if ! tofu fmt -check -recursive
           then
             echo 'ERROR: not all tofu files are correctly formatted'
             exit 1
@@ -72,39 +70,33 @@ jobs:
       - name: Check out Git repository
         uses: actions/checkout@v6
 
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.13.9 # keep in sync with infra/Dockerfile
+
       - name: Check provider lock file
         id: find
         shell: bash
+        working-directory: ./infra/tofu_root_modules/${{ matrix.root_module }}
         run: |
-          if ! docker container run --rm \
-               -v ./infra:/infra \
-               --workdir /infra/tofu_root_modules/${{ matrix.root_module }} \
-               --entrypoint bash \
-               ghcr.io/${{ github.repository }}/infra-dev:latest \
-               -c 'sha256sum .terraform.lock.hcl > hash'
+          hash_file="$RUNNER_TEMP/lock.sha256"
+
+          if ! sha256sum .terraform.lock.hcl > "$hash_file"
           then
             echo 'ERROR: recording sha256 of .terraform.lock.hcl failed'
             exit 1
           fi
 
-          if ! docker container run --rm \
-               -v ./infra:/infra \
-               --workdir /infra/tofu_root_modules/${{ matrix.root_module }} \
-               --entrypoint bash \
-               ghcr.io/${{ github.repository }}/infra-dev:latest \
-               -c 'tofu init -backend=false && tofu providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64'
+          if ! { tofu init -backend=false && tofu providers lock -platform=linux_amd64 -platform=linux_arm64 -platform=darwin_amd64 -platform=darwin_arm64; }
           then
             echo 'ERROR: tofu providers lock did not run successfully'
             exit 1
           fi
 
-          if ! docker container run --rm \
-               -v ./infra:/infra \
-               --workdir /infra/tofu_root_modules/${{ matrix.root_module }} \
-               --entrypoint bash \
-               ghcr.io/${{ github.repository }}/infra-dev:latest \
-               -c 'sha256sum -c hash'
+          if ! sha256sum -c "$hash_file"
           then
+            git --no-pager diff -- .terraform.lock.hcl
             echo 'ERROR: .terraform.lock.hcl changed after running tofu providers lock'
             exit 1
           fi
