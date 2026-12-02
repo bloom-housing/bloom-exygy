@@ -1,4 +1,4 @@
-name: AWS Prodlike Deployment
+name: AWS Prodlike Infrastructure Deployment
 
 # PR-comment driven deploys for the prod environment:
 #   1. Comment "tofu plan" on a PR  -> runs a plan and posts it as a PR comment.

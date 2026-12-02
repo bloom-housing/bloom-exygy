@@ -1,0 +1,99 @@
+name: AWS Prodlike Image Deploy
+
+# Deploys a new Bloom image to prod with no approval step. Main's infra code is applied
+# as-is with only the image git SHA changed.
+#
+# Triggered from another repo in the org at the end of its image build:
+#   gh api repos/bloom-housing/bloom-exygy/dispatches \
+#     -f event_type=bloom-image-built \
+#     -f "client_payload[git_sha]=<40-char sha>"
+# The caller needs a token with Contents: write on this repo (GITHUB_TOKEN can't cross repos).
+#
+# Can also be run by hand from the Actions tab.
+
+on:
+  repository_dispatch:
+    types: [bloom-image-built]
+  workflow_dispatch:
+    inputs:
+      git_sha:
+        description: Bloom image git SHA to deploy (40 characters)
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  WORKING_DIR: ./infra/tofu_root_modules/bloom_prod
+  TF_VAR_aws_profile: ""
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::966936071156:role/bloom-terraform-cicd-actions
+
+jobs:
+  deploy:
+    name: Deploy image to prod
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    # Shares its group with the PR apply job in aws_prod_deployent.yml, so the two never
+    # apply to prod at the same time. Queued runs wait instead of being cancelled.
+    concurrency:
+      group: tofu-prod-apply
+      cancel-in-progress: false
+    env:
+      # Passed via env, never inlined into scripts: the payload comes from outside this repo.
+      GIT_SHA: ${{ github.event.client_payload.git_sha || inputs.git_sha }}
+
+    steps:
+      - name: Validate git SHA
+        run: |
+          if ! [[ "$GIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::git_sha must be a full 40-character lowercase hex SHA, got: '$GIT_SHA'"
+            exit 1
+          fi
+          echo "Deploying bloom image SHA $GIT_SHA (triggered by ${{ github.event_name }})"
+
+      # repository_dispatch and workflow_dispatch always run on the default branch, so this is
+      # main, and the OIDC sub claim is repo:bloom-housing/bloom-exygy:ref:refs/heads/main.
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: tofu-image-deploy-${{ github.run_id }}
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v2
+
+      - name: Tofu Apply
+        id: apply
+        working-directory: ${{ env.WORKING_DIR }}
+        run: |
+          set -o pipefail
+          {
+            tofu init -input=false -no-color &&
+            tofu apply -input=false -no-color -auto-approve -var "git_sha=$GIT_SHA"
+          } 2>&1 | tee output.txt
+
+      - name: Write job summary
+        if: always()
+        working-directory: ${{ env.WORKING_DIR }}
+        env:
+          OUTCOME: ${{ steps.apply.outcome }}
+        run: |
+          [ "$OUTCOME" = success ] && status='✅ deployed' || status='❌ failed'
+          {
+            echo "## Bloom image deploy (bloom_prod) $status"
+            echo
+            echo "Image SHA: \`$GIT_SHA\` · infra commit: \`${{ github.sha }}\`"
+            echo
+            echo '<details><summary>Apply output</summary>'
+            echo
+            echo '```hcl'
+            [ -s output.txt ] && tail -c 60000 output.txt || echo 'No output was produced.'
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
