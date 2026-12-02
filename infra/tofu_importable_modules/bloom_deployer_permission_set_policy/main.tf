@@ -81,6 +81,9 @@ resource "aws_iam_role" "bloom_terraform_github_actions" {
               "repo:bloom-housing/bloom-exygy:ref:refs/heads/main",
               # Pull request plans
               "repo:bloom-housing/bloom-exygy:pull_request",
+              # Apply jobs gated on the `production` GitHub environment. When a job sets
+              # `environment:`, GitHub replaces the ref in the OIDC sub claim with the environment.
+              "repo:bloom-housing/bloom-exygy:environment:production",
             ]
           }
         }

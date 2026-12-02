@@ -3,8 +3,10 @@ name: AWS Prodlike Deployment
 # PR-comment driven deploys for the prod environment:
 #   1. Comment "tofu plan" on a PR  -> runs a plan and posts it as a PR comment.
 #   2. Approve the PR, then comment "tofu apply" -> waits for approval on the
-#      `production` environment, applies, and on success merges the PR so main
-#      always matches what is deployed. On failure the errors are posted to the PR.
+#      `production` environment, applies, and on success sets the required
+#      `tofu/apply (bloom_prod)` commit status on the PR's head commit. Branch rules on
+#      main require that status, so only a PR whose exact commit was applied can merge.
+#      On failure the errors are posted to the PR and the status is set to failure.
 
 on:
   issue_comment:
@@ -18,7 +20,8 @@ env:
   TF_VAR_aws_profile: ""
   AWS_REGION: us-east-1
   AWS_ROLE_ARN: arn:aws:iam::966936071156:role/bloom-terraform-cicd-actions
-  MERGE_METHOD: squash
+  # Commit status that branch rules on main require before merging. Keep in sync with the ruleset.
+  APPLY_STATUS_CONTEXT: tofu/apply (bloom_prod)
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -195,14 +198,24 @@ jobs:
     environment: production
     permissions:
       id-token: write
-      contents: write       # merge the PR
+      contents: read
+      statuses: write       # set the required apply status on the PR's head commit
       pull-requests: write
       issues: write
     concurrency:
       group: tofu-prod-apply
       cancel-in-progress: false
+    env:
+      HEAD_SHA: ${{ needs.apply-check.outputs.head_sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
     steps:
+      - name: Set apply status to pending
+        run: |
+          gh api --method POST "repos/${{ github.repository }}/statuses/$HEAD_SHA" \
+            -f state=pending -f context="$APPLY_STATUS_CONTEXT" \
+            -f description="Applying to prod..." -f target_url="$RUN_URL" >/dev/null
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.apply-check.outputs.head_sha }}
@@ -236,37 +249,39 @@ jobs:
               -var git_sha=${{ steps.bloom_sha.outputs.sha }}
           } 2>&1 | tee output.txt
 
-      - name: Merge PR
-        id: merge
-        if: steps.apply.outcome == 'success'
+      # The "approval" that unlocks merging: a commit status on the exact commit that was
+      # applied. A later push creates a new head commit without it, so merging is blocked
+      # again until that commit is applied too.
+      - name: Set apply status
+        if: always()
         env:
-          PR_TITLE: ${{ github.event.issue.title }}   # via env, never inline: titles are user input
+          APPLY_OUTCOME: ${{ steps.apply.outcome }}
         run: |
-          # Passing sha makes the merge fail if the branch moved after the apply started.
-          gh api --method PUT "repos/${{ github.repository }}/pulls/${{ github.event.issue.number }}/merge" \
-            -f merge_method="$MERGE_METHOD" \
-            -f sha="${{ needs.apply-check.outputs.head_sha }}" \
-            -f commit_title="$PR_TITLE (#${{ github.event.issue.number }})"
+          if [ "$APPLY_OUTCOME" = success ]; then
+            state=success; description="Applied to prod. Ready to merge."
+          else
+            state=failure; description="Apply did not succeed. See workflow run."
+          fi
+          gh api --method POST "repos/${{ github.repository }}/statuses/$HEAD_SHA" \
+            -f state="$state" -f context="$APPLY_STATUS_CONTEXT" \
+            -f description="$description" -f target_url="$RUN_URL" >/dev/null
 
       - name: Comment result on PR
         if: always() && steps.apply.outcome != 'skipped'
         working-directory: ${{ env.WORKING_DIR }}
         env:
           APPLY_OUTCOME: ${{ steps.apply.outcome }}
-          MERGE_OUTCOME: ${{ steps.merge.outcome }}
         run: |
-          if [ "$APPLY_OUTCOME" != success ]; then
-            status='❌ failed — PR left open'
-          elif [ "$MERGE_OUTCOME" != success ]; then
-            status='⚠️ applied, but merging the PR failed — merge it manually so main matches prod'
+          if [ "$APPLY_OUTCOME" = success ]; then
+            status='✅ applied — merge this PR now so main matches prod'
           else
-            status='✅ applied and merged'
+            status='❌ failed'
           fi
           [ -s output.txt ] || echo 'No output was produced. Check the workflow logs.' > output.txt
           {
             echo "## OpenTofu Apply (bloom_prod) $status"
             echo
-            echo "Commit: \`${{ needs.apply-check.outputs.head_sha }}\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
+            echo "Commit: \`$HEAD_SHA\` · bloom image SHA: \`${{ steps.bloom_sha.outputs.sha }}\`"
             echo
             echo '<details><summary>Apply output</summary>'
             echo
@@ -275,10 +290,10 @@ jobs:
             echo '```'
             echo '</details>'
             echo
-            echo "*Requested by @${{ github.event.comment.user.login }} · [Workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})*"
+            echo "*Requested by @${{ github.event.comment.user.login }} · [Workflow run]($RUN_URL)*"
           } > comment.md
           gh pr comment "${{ github.event.issue.number }}" --repo "${{ github.repository }}" --body-file comment.md
 
-      - name: Fail if apply or merge failed
-        if: steps.apply.outcome == 'failure' || steps.merge.outcome == 'failure'
+      - name: Fail if apply failed
+        if: steps.apply.outcome == 'failure'
         run: exit 1
