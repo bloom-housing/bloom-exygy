@@ -1,0 +1,67 @@
+# Spec sheet for one jurisdiction. The file name must be <jurisdiction_name>.yaml.
+# Every jurisdiction is deployed into the same AWS account, set in tofu_root_modules/bloomberg.
+jurisdiction_name: bloom-dev-west
+env_type: dev
+aws_certificate_arn: ""
+aws_region: us-west-2
+domain_name: bloom.exygy.dev
+ecs_logs_retention_days: 0
+
+# Git sha of the Bloom images to deploy. Each service can pin its own image with image_override.
+base_deployment_image: 211a8c9a5b02ea2c7921ea693e402bc313bf4931
+
+observability_collection_enabled: false
+grafana_editor_group_ids:
+  - f49854e8-4081-7033-9fd0-290a48f1a15a
+
+# Only identities specific to this jurisdiction. Shared ones (exygy.dev, dev-services@exygy.com)
+# are created once for the account in tofu_root_modules/bloomberg_shared.
+ses_identities: []
+
+bloom_services_config:
+  bloom_api:
+    image_override: ""
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 1024 # 1 CPU
+      memory_mib: 2048 # 2GiB
+
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 2
+
+  bloom_partners_site:
+    image_override: ""
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 2048 # 2 CPU
+      memory_mib: 4096 # 4GiB
+
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 2
+
+  bloom_public_site:
+    image_override: ""
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 2048 # 2 CPU
+      memory_mib: 6144 # 6GiB
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 2
+
+  bloom_dbinit:
+    image_override: ""
+  bloom_dbseed:
+    enabled: true
+    image_override: ""
+
+database_config:
+  instance_class: db.t4g.medium
+  starting_storage_gb: 10
+  max_storage_gb: 100
+  backup_retention_days: 30
+  db_high_availability: true
+
+bloom_api_sms_config:
