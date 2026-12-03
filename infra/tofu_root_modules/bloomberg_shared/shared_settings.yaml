@@ -1,0 +1,10 @@
+# Settings for resources shared by every jurisdiction. Read by bloomberg_shared, which creates
+# them, and by bloomberg_dev, which lets each jurisdiction's API send from them.
+
+# SES identities used by more than one jurisdiction. SES identities, and SES production access, are
+# per region, so bloomberg_shared creates these in every region a jurisdiction uses, and each
+# region's copy is verified separately. An identity that belongs to one jurisdiction goes in that
+# jurisdiction's spec sheet instead. No identity may appear both here and in a spec sheet.
+ses_identities:
+  - exygy.dev
+  - dev-services@exygy.com
