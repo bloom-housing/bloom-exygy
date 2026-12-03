@@ -22,9 +22,11 @@ variable "domain_name" {
   description = "Domain name the bloom deployment will be served on"
 }
 
-variable "aws_certificate_arn" {
-  type        = string
-  description = "ARN of the validated certificate for the domain_name"
+variable "certificate_validated" {
+  type        = bool
+  description = "Set to true once the TLS certificate for domain_name is ISSUED, i.e. after the DNS records in the certificate_validation output have been added. Until then the load balancer and the public and partners sites are not created, since the HTTPS listener needs an issued certificate."
+  default     = false
+  nullable    = false
 }
 
 variable "env_type" { # TODO move validations into top level module
@@ -130,6 +132,13 @@ variable "db_high_availability" {
 }
 
 ## SES
+variable "shared_ses_identities" {
+  type        = list(string)
+  description = "SES identities shared by every jurisdiction in the account, created by tofu_root_modules/bloomberg_shared. The Bloom API may send from these as well as from ses_identities."
+  default     = []
+  nullable    = false
+}
+
 variable "ses_identities" {
   type        = list(string)
   description = "SES email identities to create. Can either be individual email addresses or domains. If SES in this Bloom deployment will not be taken out of sandbox mode, identities for both sender and receiver email address must be validated for email to be succefully delivered."

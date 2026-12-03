@@ -15,3 +15,7 @@ output "ses_details" {
   ]
   description = "Details for the SES email identities configured."
 }
+output "identity_arns" {
+  value       = [for i in aws_sesv2_email_identity.identities : i.arn]
+  description = "ARNs of the SES identities created."
+}

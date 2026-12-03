@@ -32,14 +32,18 @@ locals {
 # Account-wide resources (the CloudTrail audit data store, the ECS service-linked role, shared SES
 # identities) live in tofu_root_modules/bloomberg_shared, not in this per-jurisdiction stack.
 
+# The load balancer, and the two websites behind it, wait for the certificate: its HTTPS listener
+# can't be created until the client has added the validation DNS records (see certificate.tf).
 module "alb" {
+  count       = var.certificate_validated ? 1 : 0
   source      = "../../modules/alb"
   name_prefix = local.name_prefix
 
-  aws_certificate_arn   = var.aws_certificate_arn
-  aws_vpc_id            = local.aws_vpc_id
-  aws_public_subnet_ids = local.aws_public_subnet_ids
-  aws_security_group_id = [local.aws_security_groups["lb"]]
+  aws_certificate_arn    = aws_acm_certificate.bloom.arn
+  aws_certificate_status = aws_acm_certificate.bloom.status
+  aws_vpc_id             = local.aws_vpc_id
+  aws_public_subnet_ids  = local.aws_public_subnet_ids
+  aws_security_group_id  = [local.aws_security_groups["lb"]]
 
   aws_region  = var.aws_region
   domain_name = var.domain_name
@@ -67,6 +71,12 @@ module "ecs_cluster" {
   secretsmanager_api_jwt_signing_key_arn      = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
   secretsmanager_mapbox_api_key_arn           = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
   secretsmanager_google_translate_api_key_arn = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
+
+  ses_identity_arns = concat(
+    module.ses.identity_arns,
+    [for id in var.shared_ses_identities : "arn:aws:ses:${var.aws_region}:${var.aws_account_number}:identity/${id}"],
+  )
+  sms_phone_number_arn = module.sms.sms_phone_number_arn
 }
 
 module "ecs_api_service" {
@@ -126,6 +136,8 @@ module "ecs_api_service" {
 }
 
 module "ecs_site_partners_service" {
+  count = var.certificate_validated ? 1 : 0
+
   depends_on = [
     module.ecs_api_service,
     module.security_groups,
@@ -157,7 +169,7 @@ module "ecs_site_partners_service" {
   # otel_sidecar_container = []
   # otel_sidecar_env_vars  = {}
 
-  aws_lb_target_group_site_partners_arn = module.alb.aws_lb_target_group_site_partners_arn
+  aws_lb_target_group_site_partners_arn = module.alb[0].aws_lb_target_group_site_partners_arn
 
   resource_limits = local.services.bloom_partners_site.resource_limits
 
@@ -174,6 +186,8 @@ module "ecs_site_partners_service" {
 
 
 module "ecs_site_public_service" {
+  count = var.certificate_validated ? 1 : 0
+
   depends_on = [
     module.ecs_api_service,
     module.security_groups,
@@ -205,7 +219,7 @@ module "ecs_site_public_service" {
   # otel_sidecar_container = []
   # otel_sidecar_env_vars  = {}
 
-  aws_lb_target_group_site_public_arn = module.alb.aws_lb_target_group_site_public_arn
+  aws_lb_target_group_site_public_arn = module.alb[0].aws_lb_target_group_site_public_arn
 
   resource_limits = local.services.bloom_public_site.resource_limits
 

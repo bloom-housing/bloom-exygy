@@ -74,3 +74,16 @@ variable "name_prefix" {
   description = "Prefix for the names of the resources in this module, unique per jurisdiction (e.g. bloom-alameda). Several jurisdictions share one AWS account, so names must not collide."
   nullable    = false
 }
+
+variable "ses_identity_arns" {
+  type        = list(string)
+  description = "SES identities the Bloom API may send email from: this jurisdiction's own and the account's shared ones. While SES is in sandbox mode, recipient addresses must be in this list too."
+  default     = []
+  nullable    = false
+}
+
+variable "sms_phone_number_arn" {
+  type        = string
+  description = "ARN of the phone number the Bloom API may send SMS from. Null if SMS is not configured."
+  default     = null
+}

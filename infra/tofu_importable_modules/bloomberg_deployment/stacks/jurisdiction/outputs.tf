@@ -1,33 +1,44 @@
-# output "aws_db_dns_name" {
-#   value       = module.bloom_deployment.db_dns_name
-#   description = "DNS name of the database."
-# }
+output "certificate_status" {
+  value       = aws_acm_certificate.bloom.status
+  description = "Status of the TLS certificate for domain_name. Set certificate_validated: true in the spec sheet once this is ISSUED."
+}
 
-# output "aws_lb_dns_name" {
-#   value       = module.bloom_deployment.lb_dns_name
-#   description = "DNS name of the load balancer."
-# }
+output "dns_records" {
+  value = {
+    # Add these first. AWS issues the certificate once it sees them, usually within minutes.
+    certificate_validation = [
+      for o in aws_acm_certificate.bloom.domain_validation_options : {
+        for_domain   = o.domain_name
+        record_type  = o.resource_record_type
+        record_name  = o.resource_record_name
+        record_value = o.resource_record_value
+      }
+    ]
 
-# output "certificate_details" {
-#   value = {
-#     certificate_arn    = var.aws_certificate_arn.arn
-#     certificate_status = var.aws_certificate_arn.status
-#     expires_at         = var.aws_certificate_arn.not_after
-#     managed_renewal = {
-#       eligible = var.aws_certificate_arn.renewal_eligibility
-#       status   = var.aws_certificate_arn.renewal_summary
-#     }
-#     validation_dns_records = var.aws_certificate_arn.domain_validation_options
-#   }
-#   description = "DNS records required to be manually added for the LB TLS certificate to be issued."
-# }
+    # Points the jurisdiction's domains at its load balancer. Empty until certificate_validated is
+    # true. An apex domain (example.org rather than housing.example.org) can't be a CNAME: use the
+    # DNS provider's ALIAS/ANAME record type instead.
+    site = var.certificate_validated ? [
+      for name in [var.domain_name, "partners.${var.domain_name}"] : {
+        record_type  = "CNAME"
+        record_name  = name
+        record_value = module.alb[0].lb_dns_name
+      }
+    ] : []
 
-# output "grafana_url" {
-#   value       = module.bloom_deployment.grafana_url
-#   description = "URL of the managed grafana workspace."
-# }
+    # DKIM records for this jurisdiction's own SES domain identities. Email address identities are
+    # verified by clicking the link AWS emails to them instead.
+    ses = module.ses.ses_details
+  }
+  description = "DNS records the jurisdiction needs to add for its domain, certificate and email."
+}
 
-# output "ses_details" {
-#   value       = module.bloom_deployment.ses_details
-#   description = "Details for the SES email address identity."
-# }
+output "aws_lb_dns_name" {
+  value       = var.certificate_validated ? module.alb[0].lb_dns_name : null
+  description = "DNS name of the load balancer. Null until certificate_validated is true."
+}
+
+output "sms_phone_number" {
+  value       = module.sms.sms_phone_number
+  description = "Phone number the Bloom API sends SMS from. Null if SMS is not configured. US numbers must be registered (toll-free verification or 10DLC) before carriers deliver their messages."
+}

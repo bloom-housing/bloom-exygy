@@ -2,9 +2,13 @@
 # Every jurisdiction is deployed into the same AWS account, set in tofu_root_modules/bloomberg.
 jurisdiction_name: bloom-dev-east
 env_type: dev
-aws_certificate_arn: ""
 aws_region: us-east-1
-domain_name: bloom.exygy.dev
+# Must be unique across all spec sheets; the site is served on it and on partners.<domain_name>.
+domain_name: bloomberg-east.exygy.dev
+# Leave false for the first apply, which requests the TLS certificate and outputs the DNS records
+# to add (dns_records.certificate_validation). Set true once certificate_status is ISSUED; the
+# next apply creates the load balancer and the public and partners sites.
+certificate_validated: false
 ecs_logs_retention_days: 0
 
 # Git sha of the Bloom images to deploy. Each service can pin its own image with image_override.
@@ -14,8 +18,9 @@ observability_collection_enabled: false
 grafana_editor_group_ids:
   - f49854e8-4081-7033-9fd0-290a48f1a15a
 
-# Only identities specific to this jurisdiction. Shared ones (exygy.dev, dev-services@exygy.com)
-# are created once for the account in tofu_root_modules/bloomberg_shared.
+# Only identities specific to this jurisdiction, created in its region. The API may send from these
+# and from the shared ones in tofu_root_modules/bloomberg_shared/shared_settings.yaml; an identity
+# may not be listed in both, or in two spec sheets in the same region.
 ses_identities: []
 
 bloom_services_config:

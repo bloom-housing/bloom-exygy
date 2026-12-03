@@ -45,10 +45,12 @@ locals {
   # Every region a jurisdiction is deployed to gets its own shared network and SES identities.
   # Read from the same spec sheets the bloomberg root deploys.
   # TODO read the spec sheets from S3 once tofu_root_modules/bloomberg does.
-  spec_files = fileset("${path.module}/../clients", "*.yaml")
+  specs = {
+    for f in fileset("${path.module}/../clients", "*.yaml") :
+    trimsuffix(f, ".yaml") => yamldecode(file("${path.module}/../clients/${f}"))
+  }
   jurisdiction_regions = {
-    for f in local.spec_files :
-    trimsuffix(f, ".yaml") => try(yamldecode(file("${path.module}/../clients/${f}")).aws_region, local.default_aws_region)
+    for j, spec in local.specs : j => try(spec.aws_region, local.default_aws_region)
   }
   regions = toset(values(local.jurisdiction_regions))
 
@@ -67,14 +69,10 @@ locals {
   # single-deployment stack only created this in production accounts. It records every region.
   audit_data_store_enabled = false
 
-  # SES identities used by more than one jurisdiction. SES identities, and SES production access,
-  # are per region, so these are created in every region in use; each region's identities must be
-  # verified separately. Identities that belong to a single jurisdiction go in that jurisdiction's
-  # spec sheet instead.
-  shared_ses_identities = [
-    "exygy.dev",
-    "dev-services@exygy.com",
-  ]
+  # SES identities used by more than one jurisdiction, created in every region in use. Shared with
+  # tofu_root_modules/bloomberg_dev, which lets each jurisdiction's API send from them.
+  shared_settings       = yamldecode(file("${path.module}/shared_settings.yaml"))
+  shared_ses_identities = try(local.shared_settings.ses_identities, [])
 
   # The VPC every jurisdiction in a region runs in. The jurisdiction stacks look it up by this name
   # (shared_network_name in the jurisdiction stack), so keep the two in sync.
@@ -116,7 +114,7 @@ resource "aws_cloudtrail_event_data_store" "audit" {
 }
 
 module "ses" {
-  source   = "../../tofu_importable_modules/bloom_deployment/modules/ses"
+  source   = "../../tofu_importable_modules/bloomberg_deployment/modules/ses"
   for_each = local.regions
 
   aws_region     = each.key
@@ -127,7 +125,7 @@ module "ses" {
 # rather than once per jurisdiction. Each jurisdiction adds its own security groups to the VPC in
 # its region (modules/security_groups).
 module "vpc" {
-  source   = "../../tofu_importable_modules/bloom_deployment/modules/vpc"
+  source   = "../../tofu_importable_modules/bloomberg_deployment/modules/vpc"
   for_each = local.regions
 
   name_prefix = local.shared_network_name
@@ -137,9 +135,33 @@ module "vpc" {
   vpc_peerings   = lookup(local.vpc_peerings, each.key, {})
 }
 
+# Host names and SES identities must be unique across the account. Each jurisdiction's own plan
+# only fails on conflicts it is part of; this fails on any of them.
+module "spec_sheet_checks" {
+  source = "../../tofu_importable_modules/bloomberg_deployment/modules/spec_sheet_checks"
+
+  jurisdictions = {
+    for j, spec in local.specs : j => {
+      aws_region     = local.jurisdiction_regions[j]
+      domain_name    = try(spec.domain_name, "")
+      ses_identities = try(spec.ses_identities, [])
+    }
+  }
+  shared_ses_identities = local.shared_ses_identities
+}
+
 output "jurisdiction_regions" {
   value       = local.jurisdiction_regions
   description = "The region each jurisdiction's spec sheet deploys it to."
+
+  precondition {
+    condition     = length(module.spec_sheet_checks.duplicate_hostnames) == 0
+    error_message = "More than one jurisdiction uses the same host name (domain_name or partners.<domain_name>): ${jsonencode(module.spec_sheet_checks.duplicate_hostnames)}"
+  }
+  precondition {
+    condition     = length(module.spec_sheet_checks.duplicate_ses_identities) == 0
+    error_message = "The same SES identity is created more than once in a region (spec sheets' ses_identities and shared_settings.yaml): ${jsonencode(module.spec_sheet_checks.duplicate_ses_identities)}"
+  }
 }
 
 output "networks" {

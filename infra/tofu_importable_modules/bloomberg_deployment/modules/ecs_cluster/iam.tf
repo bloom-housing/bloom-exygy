@@ -31,30 +31,34 @@ locals {
           Resource = var.secretsmanager_google_translate_api_key_arn
         }
       ]
+      # Every jurisdiction shares the account, so the API may only send from this jurisdiction's
+      # own SES identities (plus the shared ones) and its own phone number.
       container_policy = jsonencode({
         Version = "2012-10-17"
-        Statement = [
-          {
-            Action   = "rds-db:connect"
-            Effect   = "Allow"
-            Resource = "arn:aws:rds-db:${var.aws_region}:${var.aws_account_number}:dbuser:${var.aws_db_instance_id}/bloom_api"
-          },
-          {
+        Statement = concat(
+          [
+            {
+              Action   = "rds-db:connect"
+              Effect   = "Allow"
+              Resource = "arn:aws:rds-db:${var.aws_region}:${var.aws_account_number}:dbuser:${var.aws_db_instance_id}/bloom_api"
+            },
+            {
+              Action   = "aps:RemoteWrite"
+              Effect   = "Allow"
+              Resource = var.aws_prometheus_workspace_arn
+            },
+          ],
+          length(var.ses_identity_arns) == 0 ? [] : [{
             Action   = "ses:SendEmail"
             Effect   = "Allow"
-            Resource = "arn:aws:ses:${var.aws_region}:${var.aws_account_number}:identity/*"
-          },
-          {
-            Action   = "aps:RemoteWrite"
-            Effect   = "Allow"
-            Resource = var.aws_prometheus_workspace_arn
-          },
-          {
+            Resource = sort(var.ses_identity_arns)
+          }],
+          var.sms_phone_number_arn == null ? [] : [{
             Action   = "sms-voice:SendTextMessage"
             Effect   = "Allow"
-            Resource = "arn:aws:sms-voice:${var.aws_region}:${var.aws_account_number}:phone-number/*"
-          },
-        ]
+            Resource = var.sms_phone_number_arn
+          }],
+        )
       })
     }
     "site-partners" = {

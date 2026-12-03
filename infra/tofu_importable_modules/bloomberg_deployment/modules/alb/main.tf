@@ -1,6 +1,5 @@
 # Create an application load balancer that the partners and public sites can be accessed through.
 resource "aws_lb" "bloom" {
-  depends_on                 = [data.aws_acm_certificate.bloom]
   region                     = var.aws_region
   name                       = var.name_prefix
   enable_deletion_protection = var.is_prod
@@ -19,24 +18,3 @@ resource "aws_lb" "bloom" {
   xff_header_processing_mode = "append"
 }
 
-data "aws_acm_certificate" "bloom" {
-  domain      = var.domain_name
-  most_recent = true
-  # By default the filter is ISSUED. Allow for certs with any status to be returned.
-  statuses = [
-    "PENDING_VALIDATION",
-    "ISSUED",
-    "INACTIVE",
-    "EXPIRED",
-    "VALIDATION_TIMED_OUT",
-    "REVOKED",
-    "FAILED"
-  ]
-
-  lifecycle {
-    postcondition {
-      condition     = self.status == "ISSUED"
-      error_message = "The certificate must be ISSUED before bloom can deploy its load balancer."
-    }
-  }
-}

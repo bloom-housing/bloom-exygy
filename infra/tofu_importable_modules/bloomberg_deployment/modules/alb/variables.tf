@@ -1,6 +1,11 @@
 variable "aws_certificate_arn" {
   type        = string
-  description = "ARN of the validated certificate for the domain_name"
+  description = "ARN of the certificate for domain_name and partners.domain_name, in aws_region."
+}
+
+variable "aws_certificate_status" {
+  type        = string
+  description = "Status of that certificate. The HTTPS listener is only created once it is ISSUED."
 }
 
 variable "aws_region" { # TODO move validations into top level module

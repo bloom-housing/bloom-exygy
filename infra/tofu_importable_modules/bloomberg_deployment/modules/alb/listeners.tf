@@ -14,6 +14,13 @@ resource "aws_lb_listener" "bloom" {
       status_code  = 501
     }
   }
+
+  lifecycle {
+    precondition {
+      condition     = var.aws_certificate_status == "ISSUED"
+      error_message = "The certificate for ${var.domain_name} is ${var.aws_certificate_status}, not ISSUED. Add the DNS records from the certificate_validation output and wait for AWS to issue it, or set certificate_validated back to false."
+    }
+  }
 }
 
 # Routing for partners site
