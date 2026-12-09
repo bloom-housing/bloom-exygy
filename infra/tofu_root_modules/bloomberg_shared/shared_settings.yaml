@@ -1,5 +1,17 @@
 # Settings for resources shared by every jurisdiction. Read by bloomberg_shared, which creates
-# them, and by bloomberg_dev, which lets each jurisdiction's API send from them.
+# them, and by each client in tofu_root_modules/bloomberg/<client>/, which uses them.
+
+# Region of the one Prometheus and Grafana workspace every jurisdiction sends metrics to. Changing
+# it replaces both workspaces, losing stored metrics and anything edited by hand in Grafana. To
+# change it: set grafana_content_enabled false and apply, change this and apply, set
+# grafana_content_enabled true and apply, then apply every client with
+# observability_collection_enabled.
+observability_region: us-east-1
+
+# Whether bloomberg_shared manages Grafana's data sources and dashboards. Must be false for any
+# apply that creates or replaces the Grafana workspace (the first apply, or a region change): the
+# grafana provider can't be configured until the workspace exists. Set true once it does.
+grafana_content_enabled: true
 
 # SES identities used by more than one jurisdiction. SES identities, and SES production access, are
 # per region, so bloomberg_shared creates these in every region a jurisdiction uses, and each
@@ -8,3 +20,8 @@
 ses_identities:
   - exygy.dev
   - dev-services@exygy.com
+
+# IAM Identity Center groups that get the editor role in the one Grafana workspace, which holds
+# every jurisdiction's dashboards and the global health dashboard.
+grafana_editor_group_ids:
+  - f49854e8-4081-7033-9fd0-290a48f1a15a

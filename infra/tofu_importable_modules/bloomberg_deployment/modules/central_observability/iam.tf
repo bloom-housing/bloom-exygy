@@ -16,8 +16,9 @@ resource "aws_iam_role" "bloom_grafana" {
 resource "aws_iam_role_policy" "bloom_grafana" {
   name = "${var.name_prefix}-grafana"
   role = aws_iam_role.bloom_grafana.id
-  # From 'Amazon Managed Service for Prometheus' section in
-  # https://docs.aws.amazon.com/grafana/latest/userguide/AMG-manage-permissions.html:
+  # From the 'Amazon Managed Service for Prometheus' and 'CloudWatch' sections in
+  # https://docs.aws.amazon.com/grafana/latest/userguide/AMG-manage-permissions.html. CloudWatch
+  # metrics are read in every region jurisdictions run in.
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -36,12 +37,24 @@ resource "aws_iam_role_policy" "bloom_grafana" {
           aws_prometheus_workspace.bloom.arn,
         ]
       },
+      {
+        # These CloudWatch actions don't support resource-level permissions.
+        Action = [
+          "cloudwatch:DescribeAlarmsForMetric",
+          "cloudwatch:DescribeAlarmHistory",
+          "cloudwatch:DescribeAlarms",
+          "cloudwatch:ListMetrics",
+          "cloudwatch:GetMetricData",
+          "cloudwatch:GetInsightRuleReport",
+          "ec2:DescribeRegions",
+          "tag:GetResources",
+        ]
+        Effect   = "Allow"
+        Resource = "*"
+        Condition = {
+          StringEquals = { "aws:RequestedRegion" = var.cloudwatch_regions }
+        }
+      },
     ]
   })
-}
-
-resource "aws_grafana_role_association" "bloom" {
-  workspace_id = aws_grafana_workspace.bloom.id
-  role         = "EDITOR"
-  group_ids    = var.grafana_editor_group_ids
 }

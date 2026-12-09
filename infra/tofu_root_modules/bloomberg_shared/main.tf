@@ -1,11 +1,17 @@
 # Account-level resources for the multi-jurisdiction Bloom deployment.
 #
-# Every jurisdiction (tofu_root_modules/bloomberg) is deployed into the same AWS account. Resources
-# that can only exist once per account, or once per region, live here, in their own state file, so
-# no single jurisdiction's state owns them and destroying a jurisdiction can't remove them.
+# Every jurisdiction (tofu_root_modules/bloomberg/<client>/) is deployed into the same AWS
+# account. Resources that can only exist once per account, or once per region, live here, in their
+# own state file, so no single jurisdiction's state owns them and destroying a jurisdiction can't
+# remove them.
 #
 # Apply this before the first jurisdiction, and again whenever a spec sheet adds a jurisdiction in
 # a region no other jurisdiction uses yet.
+#
+# Grafana's data sources and dashboards are only managed while grafana_content_enabled is true in
+# shared_settings.yaml. The grafana provider is configured from the Grafana workspace created here,
+# so a run that creates or replaces that workspace can't also plan its contents. Create or replace
+# the workspace with grafana_content_enabled: false, then set it true and apply again.
 terraform {
   required_version = ">= 1.8"
 
@@ -14,6 +20,14 @@ terraform {
       version = "6.21.0"
       source  = "hashicorp/aws"
     }
+    external = {
+      version = "2.4.2"
+      source  = "hashicorp/external"
+    }
+    grafana = {
+      version = "4.28.2"
+      source  = "hashicorp/grafana"
+    }
   }
 
   # Jurisdiction names must start with a letter, so "_shared" can never collide with one.
@@ -21,7 +35,7 @@ terraform {
     profile      = var.aws_profile != "" ? var.aws_profile : null
     region       = local.tofu_state_bucket_region
     bucket       = local.tofu_state_bucket_name
-    key          = "${local.tofu_state_key_prefix}/_shared/terraform.tfstate"
+    key          = "${local.tofu_state_key_prefix}/_shared/state"
     use_lockfile = true
   }
 }
@@ -29,29 +43,41 @@ terraform {
 variable "aws_profile" {
   type        = string
   description = "AWS CLI profile to use. Set to \"\" in CI so the OIDC env-var credentials are used."
-  default     = "bloom-dev-deployer"
+  default     = "bloomberg-production-deployer"
   nullable    = false
 }
 
 locals {
-  # Keep in sync with tofu_root_modules/bloomberg/main.tf.
-  aws_account_number = "242477209009"
-  default_aws_region = "us-west-2"
+  # Keep in sync with main.tf in each tofu_root_modules/bloomberg/<client>/.
+  aws_account_number = "351280435014"
+  default_aws_region = "us-east-1"
 
   tofu_state_bucket_region = "us-east-1"
   tofu_state_bucket_name   = "bloom-core-tofu-state-files"
   tofu_state_key_prefix    = "bloomberg"
 
   # Every region a jurisdiction is deployed to gets its own shared network and SES identities.
-  # Read from the same spec sheets the bloomberg root deploys.
-  # TODO read the spec sheets from S3 once tofu_root_modules/bloomberg does.
-  specs = {
-    for f in fileset("${path.module}/../clients", "*.yaml") :
-    trimsuffix(f, ".yaml") => yamldecode(file("${path.module}/../clients/${f}"))
+  # Read from each client directory's spec sheet (tofu_root_modules/bloomberg/<client>/), keyed by
+  # jurisdiction_name. Grouped so a name used by two directories is reported, not a key error.
+  clients_dir = "${path.module}/../bloomberg"
+  specs_by_name = {
+    for f in fileset(local.clients_dir, "*/jurisdiction-spec.yaml") :
+    yamldecode(file("${local.clients_dir}/${f}")).jurisdiction_name => {
+      dir  = dirname(f)
+      spec = yamldecode(file("${local.clients_dir}/${f}"))
+    }...
   }
+
+  duplicate_jurisdiction_names = {
+    for name, entries in local.specs_by_name : name => [for e in entries : e.dir] if length(entries) > 1
+  }
+
+  specs = { for name, entries in local.specs_by_name : name => entries[0].spec }
+
   jurisdiction_regions = {
     for j, spec in local.specs : j => try(spec.aws_region, local.default_aws_region)
   }
+
   regions = toset(values(local.jurisdiction_regions))
 
   # Fixed address range for each region's shared VPC. Set once per region and never change it
@@ -70,13 +96,25 @@ locals {
   audit_data_store_enabled = false
 
   # SES identities used by more than one jurisdiction, created in every region in use. Shared with
-  # tofu_root_modules/bloomberg_dev, which lets each jurisdiction's API send from them.
+  # tofu_root_modules/bloomberg/<client>/, which lets each jurisdiction's API send from them.
   shared_settings       = yamldecode(file("${path.module}/shared_settings.yaml"))
   shared_ses_identities = try(local.shared_settings.ses_identities, [])
 
   # The VPC every jurisdiction in a region runs in. The jurisdiction stacks look it up by this name
   # (shared_network_name in the jurisdiction stack), so keep the two in sync.
   shared_network_name = "bloom-shared"
+
+  grafana_editor_group_ids = try(local.shared_settings.grafana_editor_group_ids, [])
+
+  # The one Prometheus workspace and Grafana every jurisdiction's metrics go to. Its region is in
+  # shared_settings.yaml, which the jurisdiction stacks read too. They find the workspace by this
+  # alias (the stack's observability_workspace_alias), so keep that in sync.
+  observability_region = try(local.shared_settings.observability_region, local.default_aws_region)
+  observability_name   = "bloom-shared"
+
+  grafana_content_enabled   = try(local.shared_settings.grafana_content_enabled, false) == true
+  grafana_token_age_seconds = 3 * 60
+  aws_cli_profile           = var.aws_profile != "" ? "--profile ${var.aws_profile}" : ""
 
   # Existing VPCs to peer with, keyed by region and then a short name, e.g.
   #   "us-west-2" = { legacy-db = { aws_account_number = 123456789012, vpc_id = "vpc-...", allowed_cidr_range = "172.31.0.0/16" } }
@@ -135,6 +173,126 @@ module "vpc" {
   vpc_peerings   = lookup(local.vpc_peerings, each.key, {})
 }
 
+# The Prometheus and Grafana workspaces.
+module "observability" {
+  source = "../../tofu_importable_modules/bloomberg_deployment/modules/central_observability"
+
+  aws_account_number = local.aws_account_number
+  aws_region         = local.observability_region
+  name_prefix        = local.observability_name
+
+  cloudwatch_regions       = sort(tolist(local.regions))
+  grafana_editor_group_ids = local.grafana_editor_group_ids
+}
+
+# Create a grafana service account and short-lived service account token to use for the grafana
+# provider. We need to use a data source here because we need the token to be recreated before the
+# plan phase. Otherwise, the plan phase would fail because the expired token would be used to
+# refresh the data for the grafana resources.
+data "external" "grafana_token" {
+  count = local.grafana_content_enabled ? 1 : 0
+
+  program = [
+    "/usr/bin/env",
+    "bash",
+    "-c",
+    <<-EOT
+      set -eu
+      if ! type -P aws &>/dev/null; then
+        echo 'ERROR: aws required' >&2
+        exit 1
+      fi
+
+      echo 'Checking if grafana service account exists...' >&2
+      sa_id="$(
+        aws grafana list-workspace-service-accounts \
+          ${local.aws_cli_profile} \
+          --region ${local.observability_region} \
+          --workspace-id ${module.observability.grafana_workspace_id} \
+          --no-paginate \
+          --query 'serviceAccounts[0].id' \
+          --output text
+      )"
+      if [ "$sa_id" = 'None' ]; then
+        echo 'Service account not found, creating...' >&2
+        sa_id="$(
+          aws grafana create-workspace-service-account \
+            ${local.aws_cli_profile} \
+            --region ${local.observability_region} \
+            --workspace-id ${module.observability.grafana_workspace_id} \
+            --name terraform \
+            --grafana-role ADMIN \
+            --query 'id' \
+            --output text
+        )"
+      fi
+
+      echo 'Checking if old service account token exists...' >&2
+      token_id="$(
+        aws grafana list-workspace-service-account-tokens \
+          ${local.aws_cli_profile} \
+          --region ${local.observability_region} \
+          --workspace-id ${module.observability.grafana_workspace_id} \
+          --service-account-id "$sa_id" \
+          --no-paginate \
+          --query 'serviceAccountTokens[0].id' \
+          --output text
+      )"
+      if [ "$token_id" != 'None' ]; then
+        echo 'Token exists, deleting...' >&2
+        aws grafana delete-workspace-service-account-token \
+          ${local.aws_cli_profile} \
+          --region ${local.observability_region} \
+          --workspace-id ${module.observability.grafana_workspace_id} \
+          --service-account-id "$sa_id" \
+          --token-id "$token_id" >/dev/null
+      fi
+
+      echo 'Creating short-lived service account token...' >&2
+      token="$(
+        aws grafana create-workspace-service-account-token \
+          ${local.aws_cli_profile} \
+          --region ${local.observability_region} \
+          --workspace-id ${module.observability.grafana_workspace_id} \
+          --service-account-id "$sa_id" \
+          --name terraform \
+          --seconds-to-live ${local.grafana_token_age_seconds} \
+          --query 'serviceAccountToken.key' \
+          --output text
+      )"
+      if [ "$token" = '' ]; then
+        echo 'ERROR: got back empty string for token.' >&2
+        exit 1
+      fi
+
+      echo "{\"key\": \"$token\"}"
+    EOT
+  ]
+}
+
+# Unused while grafana_content_enabled is false: nothing then uses this provider.
+provider "grafana" {
+  url  = local.grafana_content_enabled ? module.observability.grafana_url : "https://localhost"
+  auth = local.grafana_content_enabled ? data.external.grafana_token[0].result.key : "unused"
+}
+
+# Grafana's data sources, a folder of dashboards per jurisdiction, and the All jurisdictions health
+# dashboard.
+module "grafana" {
+  source = "../../tofu_importable_modules/bloomberg_deployment/modules/grafana_content"
+  count  = local.grafana_content_enabled ? 1 : 0
+
+  prometheus_endpoint = module.observability.prometheus_endpoint
+  prometheus_region   = local.observability_region
+  cloudwatch_regions  = sort(tolist(local.regions))
+  jurisdictions = {
+    for j, spec in local.specs : j => {
+      aws_region      = local.jurisdiction_regions[j]
+      metrics_enabled = try(spec.observability_collection_enabled, false) == true
+    }
+  }
+}
+
 # Host names and SES identities must be unique across the account. Each jurisdiction's own plan
 # only fails on conflicts it is part of; this fails on any of them.
 module "spec_sheet_checks" {
@@ -154,6 +312,10 @@ output "jurisdiction_regions" {
   value       = local.jurisdiction_regions
   description = "The region each jurisdiction's spec sheet deploys it to."
 
+  precondition {
+    condition     = length(local.duplicate_jurisdiction_names) == 0
+    error_message = "More than one client directory uses the same jurisdiction_name: ${jsonencode(local.duplicate_jurisdiction_names)}"
+  }
   precondition {
     condition     = length(module.spec_sheet_checks.duplicate_hostnames) == 0
     error_message = "More than one jurisdiction uses the same host name (domain_name or partners.<domain_name>): ${jsonencode(module.spec_sheet_checks.duplicate_hostnames)}"
@@ -175,6 +337,11 @@ output "networks" {
     }
   }
   description = "The shared VPC in each region. Outbound internet traffic from every jurisdiction in a region comes from that region's nat_gateway_public_ips."
+}
+
+output "grafana_url" {
+  value       = module.observability.grafana_url
+  description = "Grafana with a folder of dashboards per jurisdiction and the All jurisdictions health dashboard."
 }
 
 output "ses_details" {

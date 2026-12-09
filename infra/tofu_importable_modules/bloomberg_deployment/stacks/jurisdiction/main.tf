@@ -61,7 +61,7 @@ module "ecs_cluster" {
   aws_db_master_user_secret = module.rds.master_user_secret
   aws_db_instance_id        = module.rds.aws_db_instance_id
 
-  aws_prometheus_workspace_arn = module.observability.aws_prometheus_workspace_arn
+  aws_prometheus_workspace_arn = try(local.prometheus.arn, null)
 
   bloom_dbseed_image = local.bloom_dbseed_image
 
@@ -115,8 +115,8 @@ module "ecs_api_service" {
 
   aws_service_discovery_http_namespace_arn = module.ecs_cluster.aws_service_discovery_http_namespace_arn
 
-  # otel_sidecar_container = []
-  # otel_sidecar_env_vars  = {}
+  otel_sidecar_container = module.observability.otel_sidecar_containers["api"]
+  otel_sidecar_env_vars  = module.observability.otel_env_vars
 
   resource_limits = local.services.bloom_api.resource_limits
 
@@ -162,12 +162,11 @@ module "ecs_site_partners_service" {
   aws_private_subnet_ids = local.aws_private_subnet_ids
   aws_security_group_id  = local.aws_security_groups["site-partners"]
 
-  env_vars = local.services.bloom_partners_site.env_vars
+  env_vars = merge(module.observability.otel_env_vars, local.services.bloom_partners_site.env_vars)
 
   aws_service_discovery_http_namespace_arn = module.ecs_cluster.aws_service_discovery_http_namespace_arn
 
-  # otel_sidecar_container = []
-  # otel_sidecar_env_vars  = {}
+  otel_sidecar_container = module.observability.otel_sidecar_containers["site-partners"]
 
   aws_lb_target_group_site_partners_arn = module.alb[0].aws_lb_target_group_site_partners_arn
 
@@ -212,12 +211,11 @@ module "ecs_site_public_service" {
   aws_private_subnet_ids = local.aws_private_subnet_ids
   aws_security_group_id  = local.aws_security_groups["site-public"]
 
-  env_vars = local.services.bloom_public_site.env_vars
+  env_vars = merge(module.observability.otel_env_vars, local.services.bloom_public_site.env_vars)
 
   aws_service_discovery_http_namespace_arn = module.ecs_cluster.aws_service_discovery_http_namespace_arn
 
-  # otel_sidecar_container = []
-  # otel_sidecar_env_vars  = {}
+  otel_sidecar_container = module.observability.otel_sidecar_containers["site-public"]
 
   aws_lb_target_group_site_public_arn = module.alb[0].aws_lb_target_group_site_public_arn
 
@@ -317,23 +315,6 @@ module "ecs_dbseed_task" {
   bloom_dbseed_image      = local.bloom_dbseed_image
 
   domain_name = var.domain_name
-}
-
-module "observability" {
-  source      = "../../modules/observability"
-  name_prefix = local.name_prefix
-
-  aws_profile        = var.aws_profile
-  aws_account_number = var.aws_account_number
-  aws_region         = var.aws_region
-
-  aws_cloudwatch_log_group_name = module.ecs_cluster.aws_task_log_group_names["bloom-api"]
-
-  bloom_otel_collector_image = local.images.bloom_otel_collector
-
-  grafana_editor_group_ids = var.grafana_editor_group_ids
-
-  observability_collection_enabled = var.observability_collection_enabled
 }
 
 module "rds" {

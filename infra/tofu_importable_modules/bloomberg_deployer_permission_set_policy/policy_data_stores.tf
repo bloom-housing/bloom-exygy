@@ -25,6 +25,22 @@ data "aws_iam_policy_document" "data_stores" {
     resources = ["*"]
   }
   statement {
+    # The database's master password secret (manage_master_user_password) is created by RDS, named
+    # rds!db-<id>, with the database's tags. Creating a secret with tags also needs TagResource on
+    # it, and the jurisdiction roots tag everything through the provider's default_tags.
+    actions = [
+      "secretsmanager:TagResource",
+    ]
+    resources = [
+      "arn:aws:secretsmanager:${local.any_region_account}:secret:rds!db-*",
+    ]
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = local.regions
+    }
+  }
+  statement {
     # Allow management of Bloom secrets.
     actions = [
       "secretsmanager:GetSecret",

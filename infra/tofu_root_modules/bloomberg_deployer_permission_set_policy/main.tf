@@ -9,7 +9,7 @@ terraform {
 }
 
 locals {
-  bloom_deployment = "bloom-dev"
+  bloom_deployment = "bloomberg-production"
   sso_profile_id   = "${local.bloom_deployment}-iam-admin"
 
   # Profile with IAM permissions in the bloom deployment account, used to create customer managed policies
@@ -22,9 +22,9 @@ locals {
 
   iam_identity_center_region       = "us-east-1"
   iam_identity_center_instance_arn = "arn:aws:sso:::instance/ssoins-72233fa322bcade3"
-  deployer_permission_set_arn      = "arn:aws:sso:::permissionSet/ssoins-72233fa322bcade3/ps-7223cad033e489c7"
+  deployer_permission_set_arn      = "arn:aws:sso:::permissionSet/ssoins-72233fa322bcade3/ps-4cc6271642ee4c2f"
 
-  bloom_deployment_aws_account_number     = "242477209009"
+  bloom_deployment_aws_account_number     = "351280435014"
   bloom_deployment_aws_region             = "us-west-2"
   bloom_deployment_tofu_state_bucket_name = local.tofu_state_bucket_name
   bloom_deployment_tofu_state_file_prefix = local.bloom_deployment
@@ -48,7 +48,7 @@ module "deployer_permission_set" {
   }
 
   # source = "git::https://github.com/bloom-housing/bloom.git//infra/tofu_importable_modules/bloom_deployer_permission_set_policy?ref=3de29045580ba129a7cee4030085e64edaa539de"
-  source = "../../tofu_importable_modules/bloom_deployer_permission_set_policy"
+  source = "../../tofu_importable_modules/bloomberg_deployer_permission_set_policy"
 
   iam_identity_center_instance_arn = local.iam_identity_center_instance_arn
   permission_set_arn               = local.deployer_permission_set_arn

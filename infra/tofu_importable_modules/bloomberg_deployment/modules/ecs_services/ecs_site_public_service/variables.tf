@@ -76,7 +76,7 @@ variable "aws_service_discovery_http_namespace_arn" {
 }
 
 variable "otel_sidecar_container" {
-  type        = list(map(any))
+  type        = any
   description = "OpenTelemetry Sidecar Container definition"
   default     = []
 }

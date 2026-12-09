@@ -1,4 +1,3 @@
-
 resource "aws_ecs_task_definition" "bloom_site_public" {
   region                   = var.aws_region
   family                   = "${var.name_prefix}-site-public"

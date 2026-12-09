@@ -39,7 +39,8 @@ variable "aws_db_instance_id" {
 
 variable "aws_prometheus_workspace_arn" {
   type        = string
-  description = "ARN pointing to the prometheus workspace"
+  description = "ARN of the central Prometheus workspace the collector sidecars write to. Null when metrics collection is off."
+  default     = null
 }
 
 variable "bloom_dbseed_image" {

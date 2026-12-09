@@ -274,6 +274,13 @@ variable "bloom_services_config" {
     ])
     error_message = "autoscaling.enabled = false is not supported yet: the ECS service modules always create autoscaling. Remove the setting or set it to true."
   }
+
+  # The public site's build calls process.env.jurisdictionName.replace(...) while prerendering, so
+  # without it the container crashes on start. Checked here so this fails at plan, not in ECS.
+  validation {
+    condition     = trimspace(lookup(var.bloom_services_config.bloom_public_site.env_vars, "JURISDICTION_NAME", "")) != ""
+    error_message = "bloom_services_config.bloom_public_site.env_vars.JURISDICTION_NAME is required: set it to the jurisdiction's name in the database (the one dbseed created, e.g. Bloomington)."
+  }
 }
 
 variable "service_autoscaling_targets" {
@@ -307,15 +314,23 @@ variable "bloom_api_sms_config" {
 
 ### OTEL Collection
 
-variable "grafana_editor_group_ids" {
-  type        = list(string)
-  description = "IAM Identity Center group IDs that should have the editor role on the managed Grafana instance."
-  default     = []
+variable "observability_collection_enabled" {
+  type        = bool
+  description = "Run an OpenTelemetry collector sidecar next to the API and sites, sending their metrics to the central Prometheus workspace created by bloomberg_shared."
+  default     = false
   nullable    = false
 }
 
-variable "observability_collection_enabled" {
-  type     = bool
-  default  = false
-  nullable = false
+variable "observability_region" {
+  type        = string
+  description = "Region of the central Prometheus workspace. The client roots pass observability_region from tofu_root_modules/bloomberg_shared/shared_settings.yaml."
+  default     = "us-west-2"
+  nullable    = false
+}
+
+variable "observability_workspace_alias" {
+  type        = string
+  description = "Alias of the central Prometheus workspace. Keep in sync with tofu_root_modules/bloomberg_shared."
+  default     = "bloom-shared"
+  nullable    = false
 }

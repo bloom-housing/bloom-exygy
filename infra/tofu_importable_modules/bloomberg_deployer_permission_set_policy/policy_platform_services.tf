@@ -43,6 +43,7 @@ data "aws_iam_policy_document" "platform_services" {
       "aps:DescribeLoggingConfiguration",
       "aps:DescribeWorkspace",
       "aps:ListTagsForResource",
+      "aps:ListWorkspaces", # Jurisdiction stacks look up the central workspace by its alias.
       "aps:TagResource",
       "aps:UntagResource",
     ]
@@ -67,6 +68,9 @@ data "aws_iam_policy_document" "platform_services" {
       "grafana:DeleteWorkspaceServiceAccountToken",
       "grafana:DescribeWorkspace",
       "grafana:DescribeWorkspaceConfiguration",
+      "grafana:ListPermissions",
+      "grafana:ListWorkspaceServiceAccounts",
+      "grafana:ListWorkspaceServiceAccountTokens",
       "grafana:UpdatePermissions",
       "grafana:UpdateWorkspace",
       "grafana:TagResource",

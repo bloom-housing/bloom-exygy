@@ -1,5 +1,13 @@
 
 locals {
+  # The API and sites' collector sidecars write to the central Prometheus workspace
+  # (bloomberg_shared), which may be in another region.
+  remote_write_statements = var.aws_prometheus_workspace_arn == null ? [] : [{
+    Action   = "aps:RemoteWrite"
+    Effect   = "Allow"
+    Resource = var.aws_prometheus_workspace_arn
+  }]
+
   roles = merge({
     "dbinit" = {
       task_execution_policy_extra_statements = [
@@ -42,12 +50,8 @@ locals {
               Effect   = "Allow"
               Resource = "arn:aws:rds-db:${var.aws_region}:${var.aws_account_number}:dbuser:${var.aws_db_instance_id}/bloom_api"
             },
-            {
-              Action   = "aps:RemoteWrite"
-              Effect   = "Allow"
-              Resource = var.aws_prometheus_workspace_arn
-            },
           ],
+          local.remote_write_statements,
           length(var.ses_identity_arns) == 0 ? [] : [{
             Action   = "ses:SendEmail"
             Effect   = "Allow"
@@ -69,13 +73,9 @@ locals {
           Resource = var.secretsmanager_mapbox_api_key_arn
         }
       ]
-      container_policy = jsonencode({
-        Version = "2012-10-17"
-        Statement = [{
-          Action   = "aps:RemoteWrite"
-          Effect   = "Allow"
-          Resource = var.aws_prometheus_workspace_arn
-        }]
+      container_policy = length(local.remote_write_statements) == 0 ? null : jsonencode({
+        Version   = "2012-10-17"
+        Statement = local.remote_write_statements
       })
     }
     "site-public" = {
@@ -86,13 +86,9 @@ locals {
           Resource = var.secretsmanager_mapbox_api_key_arn
         }
       ]
-      container_policy = jsonencode({
-        Version = "2012-10-17"
-        Statement = [{
-          Action   = "aps:RemoteWrite"
-          Effect   = "Allow"
-          Resource = var.aws_prometheus_workspace_arn
-        }]
+      container_policy = length(local.remote_write_statements) == 0 ? null : jsonencode({
+        Version   = "2012-10-17"
+        Statement = local.remote_write_statements
       })
     }
     }, var.bloom_dbseed_image == "" ? {} : {
@@ -184,7 +180,8 @@ resource "aws_iam_role_policy" "bloom_ecs" {
 }
 
 resource "aws_iam_role_policy" "bloom_container" {
-  for_each = local.roles
+  # The sites' containers only need a policy to send metrics.
+  for_each = { for k, v in local.roles : k => v if v.container_policy != null }
   name     = "${var.name_prefix}-${each.key}-container"
   role     = aws_iam_role.bloom_container[each.key].id
   policy   = each.value.container_policy

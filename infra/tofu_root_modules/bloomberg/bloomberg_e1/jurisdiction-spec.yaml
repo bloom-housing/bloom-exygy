@@ -1,22 +1,25 @@
-# Spec sheet for one jurisdiction. The file name must be <jurisdiction_name>.yaml.
-# Every jurisdiction is deployed into the same AWS account, set in tofu_root_modules/bloomberg.
-jurisdiction_name: bloom-dev-west
+# Spec sheet for one jurisdiction, deployed by the root module in this directory into its own state
+# file. Every jurisdiction is deployed into the same AWS account, set in main.tf.
+#
+# Changing jurisdiction_name renames every resource, so set it once. It must match the state file
+# key in versions.tf, and no other client directory may use it.
+jurisdiction_name: bloomberg-e1
 env_type: dev
-aws_region: us-west-2
+aws_region: us-east-1
 # Must be unique across all spec sheets; the site is served on it and on partners.<domain_name>.
-domain_name: bloomberg-west.exygy.dev
+domain_name: bloomberg-dev-east.bloomhousing.dev
 # Leave false for the first apply, which requests the TLS certificate and outputs the DNS records
 # to add (dns_records.certificate_validation). Set true once certificate_status is ISSUED; the
 # next apply creates the load balancer and the public and partners sites.
-certificate_validated: false
+certificate_validated: true
 ecs_logs_retention_days: 0
 
 # Git sha of the Bloom images to deploy. Each service can pin its own image with image_override.
-base_deployment_image: 211a8c9a5b02ea2c7921ea693e402bc313bf4931
+base_deployment_image: 943dd0d1a1a376da368ce3a0a0e246c5892fcbfc
 
+# Sends the API and sites' metrics to the central Prometheus workspace and Grafana in
+# tofu_root_modules/bloomberg_shared. Grafana access is set in its shared_settings.yaml.
 observability_collection_enabled: false
-grafana_editor_group_ids:
-  - f49854e8-4081-7033-9fd0-290a48f1a15a
 
 # Only identities specific to this jurisdiction, created in its region. The API may send from these
 # and from the shared ones in tofu_root_modules/bloomberg_shared/shared_settings.yaml; an identity
@@ -29,32 +32,35 @@ bloom_services_config:
     resource_limits: # TODO why? Keep in sync with docker-compose.yml
       vcpu: 1024 # 1 CPU
       memory_mib: 2048 # 2GiB
-
     autoscaling:
       enabled: true
       min_tasks: 1
-      max_tasks: 2
+      max_tasks: 1
 
   bloom_partners_site:
     image_override: ""
     resource_limits: # TODO why? Keep in sync with docker-compose.yml
       vcpu: 2048 # 2 CPU
       memory_mib: 4096 # 4GiB
-
     autoscaling:
       enabled: true
       min_tasks: 1
-      max_tasks: 2
+      max_tasks: 1
 
   bloom_public_site:
     image_override: ""
+    env_vars:
+      # Required: must match the jurisdiction's name in the database (the one dbseed created).
+      JURISDICTION_NAME: Bloomington
+      LANGUAGES: en,es,zh,vi,tl,ko,hy
+      RTL_LANGUAGES: ar,fa
     resource_limits: # TODO why? Keep in sync with docker-compose.yml
       vcpu: 2048 # 2 CPU
       memory_mib: 6144 # 6GiB
     autoscaling:
       enabled: true
       min_tasks: 1
-      max_tasks: 2
+      max_tasks: 1
 
   bloom_dbinit:
     image_override: ""
@@ -63,10 +69,8 @@ bloom_services_config:
     image_override: ""
 
 database_config:
-  instance_class: db.t4g.medium
-  starting_storage_gb: 10
-  max_storage_gb: 100
-  backup_retention_days: 30
-  db_high_availability: true
-
-bloom_api_sms_config:
+  instance_class: db.t4g.micro
+  starting_storage_gb: 5
+  max_storage_gb: 10
+  backup_retention_days: 7
+  db_high_availability: false
