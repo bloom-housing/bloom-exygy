@@ -4,18 +4,21 @@ locals {
 
   services = var.bloom_services_config
 
-  # Every image defaults to <registry>/<name>:gitsha-<base_deployment_image>; a non-empty
-  # image_override in bloom_services_config replaces it.
-  default_images = {
-    for svc, name in {
-      bloom_api            = "api"
-      bloom_partners_site  = "partners"
-      bloom_public_site    = "public"
-      bloom_dbinit         = "dbinit"
-      bloom_dbseed         = "dbseed"
-      bloom_otel_collector = "aws-otel-collector"
-    } : svc => "${var.image_registry}/${name}:gitsha-${var.base_deployment_image}"
-  }
+  # Every Bloom image defaults to <registry>/<name>:gitsha-<base_deployment_image>; a non-empty
+  # image_override in bloom_services_config replaces it. The collector isn't a Bloom image: it's
+  # built from this repository's infra/aws_otel_collector (otel_collector_image).
+  default_images = merge(
+    {
+      for svc, name in {
+        bloom_api           = "api"
+        bloom_partners_site = "partners"
+        bloom_public_site   = "public"
+        bloom_dbinit        = "dbinit"
+        bloom_dbseed        = "dbseed"
+      } : svc => "${var.image_registry}/${name}:gitsha-${var.base_deployment_image}"
+    },
+    { bloom_otel_collector = var.otel_collector_image },
+  )
   images = {
     for svc, image in local.default_images :
     svc => local.services[svc].image_override != "" ? local.services[svc].image_override : image

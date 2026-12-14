@@ -184,6 +184,13 @@ variable "base_deployment_image" {
   }
 }
 
+variable "otel_collector_image" {
+  type        = string
+  description = "OpenTelemetry collector sidecar image, built by .github/workflows/docker_image_build.yml from infra/aws_otel_collector, whose config labels every series with the jurisdiction. Upstream Bloom's aws-otel-collector image doesn't, so the dashboards would show nothing. With :latest, ECS picks up a new build whenever a task starts; pin a :gitsha-<sha> tag with bloom_services_config.bloom_otel_collector.image_override to control rollouts."
+  default     = "ghcr.io/bloom-housing/bloom-exygy/aws-otel-collector:latest"
+  nullable    = false
+}
+
 variable "image_registry" {
   type        = string
   description = "Registry and path the Bloom service images are pulled from."
