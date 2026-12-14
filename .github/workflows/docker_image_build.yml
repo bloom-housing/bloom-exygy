@@ -21,16 +21,16 @@ jobs:
         # The docker/build-push-action uses the git repo as the docker build context instead of
         # cloning the repo to the action runner disk and using the disk context.
         include:
-          - container: infra
-            docker_context: "{{defaultContext}}:infra"
-            dockerfile: Dockerfile
-            platforms: linux/amd64,linux/arm64
-          - container: infra-dev
-            docker_context: "{{defaultContext}}:infra"
-            dockerfile: Dockerfile.dev
-            platforms: linux/amd64,linux/arm64
+          # - container: infra
+          #   docker_context: "{{defaultContext}}:infra"
+          #   dockerfile: Dockerfile
+          #   platforms: linux/amd64,linux/arm64
+          # - container: infra-dev
+          #   docker_context: "{{defaultContext}}:infra"
+          #   dockerfile: Dockerfile.dev
+          #   platforms: linux/amd64,linux/arm64
           - container: aws-otel-collector
-            docker_context: "{{defaultContext}}:infra/aws-otel-collector"
+            docker_context: "{{defaultContext}}:infra/aws_otel_collector"
             dockerfile: Dockerfile
             platforms: linux/amd64,linux/arm64
     runs-on: ubuntu-latest
