@@ -42,6 +42,20 @@ variable "additional_tofu_state_key_prefixes" {
   nullable    = false
 }
 
+variable "read_only_config_key_prefixes" {
+  type        = list(string)
+  description = "Object key prefixes in the state bucket the deployer may only read, e.g. [\"bloomberg-config\"] for the jurisdictions' spec sheets. Must not overlap additional_tofu_state_key_prefixes."
+  default     = []
+  nullable    = false
+
+  validation {
+    condition = alltrue([
+      for p in var.read_only_config_key_prefixes : !contains(var.additional_tofu_state_key_prefixes, p)
+    ])
+    error_message = "A prefix can't be both read-only configuration and read-write state."
+  }
+}
+
 variable "managed_policy_name_prefix" {
   type        = string
   default     = "bloom-deployer"

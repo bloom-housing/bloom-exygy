@@ -78,6 +78,8 @@ resource "aws_vpc_peering_connection" "to_existing_vpc" {
 }
 
 data "aws_vpc_peering_connection" "to_existing_vpc" {
+  # No region argument: on this data source "region" is the peer's region, not where to look.
+  # It's read in the provider's default region, so peerings only work in that region for now.
   for_each = var.vpc_peerings
   vpc_id   = aws_vpc.bloom.id
   id       = aws_vpc_peering_connection.to_existing_vpc[each.key].id
@@ -100,6 +102,7 @@ resource "aws_internet_gateway" "bloom" {
 
 resource "aws_subnet" "public" {
   for_each                = local.public_subnets
+  region                  = var.aws_region
   vpc_id                  = aws_vpc.bloom.id
   availability_zone       = each.key
   cidr_block              = each.value
@@ -156,6 +159,7 @@ resource "aws_nat_gateway" "bloom" {
 # Create private subnets.
 resource "aws_subnet" "private" {
   for_each                = local.private_subnets
+  region                  = var.aws_region
   vpc_id                  = aws_vpc.bloom.id
   availability_zone       = each.key
   cidr_block              = each.value

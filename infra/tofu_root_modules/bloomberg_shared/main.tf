@@ -1,6 +1,6 @@
 # Account-level resources for the multi-jurisdiction Bloom deployment.
 #
-# Every jurisdiction (tofu_root_modules/bloomberg/<client>/) is deployed into the same AWS
+# Every jurisdiction (tofu_root_modules/bloomberg/jurisdiction) is deployed into the same AWS
 # account. Resources that can only exist once per account, or once per region, live here, in their
 # own state file, so no single jurisdiction's state owns them and destroying a jurisdiction can't
 # remove them.
@@ -9,7 +9,7 @@
 # a region no other jurisdiction uses yet.
 #
 # Grafana's data sources and dashboards are only managed while grafana_content_enabled is true in
-# shared_settings.yaml. The grafana provider is configured from the Grafana workspace created here,
+# the shared settings. The grafana provider is configured from the Grafana workspace created here,
 # so a run that creates or replaces that workspace can't also plan its contents. Create or replace
 # the workspace with grafana_content_enabled: false, then set it true and apply again.
 terraform {
@@ -34,10 +34,27 @@ terraform {
   backend "s3" {
     profile      = var.aws_profile != "" ? var.aws_profile : null
     region       = local.tofu_state_bucket_region
-    bucket       = local.tofu_state_bucket_name
+    bucket       = var.tofu_state_bucket
     key          = "${local.tofu_state_key_prefix}/_shared/state"
     use_lockfile = true
   }
+}
+
+variable "aws_account_number" {
+  type        = string
+  description = "The one AWS account every jurisdiction is deployed into. Kept out of the repository: set TF_VAR_aws_account_number (see ../bloomberg/env.example.sh)."
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_number))
+    error_message = "Must be a 12-digit AWS account number."
+  }
+}
+
+variable "tofu_state_bucket" {
+  type        = string
+  description = "S3 bucket (us-east-1) holding the state files and, under bloomberg-config/, the spec sheets and shared settings. Set TF_VAR_tofu_state_bucket (see ../bloomberg/env.example.sh)."
+  nullable    = false
 }
 
 variable "aws_profile" {
@@ -48,31 +65,16 @@ variable "aws_profile" {
 }
 
 locals {
-  # Keep in sync with main.tf in each tofu_root_modules/bloomberg/<client>/.
-  aws_account_number = "351280435014"
+  aws_account_number = var.aws_account_number
   default_aws_region = "us-east-1"
 
   tofu_state_bucket_region = "us-east-1"
-  tofu_state_bucket_name   = "bloom-core-tofu-state-files"
   tofu_state_key_prefix    = "bloomberg"
 
   # Every region a jurisdiction is deployed to gets its own shared network and SES identities.
-  # Read from each client directory's spec sheet (tofu_root_modules/bloomberg/<client>/), keyed by
-  # jurisdiction_name. Grouped so a name used by two directories is reported, not a key error.
-  clients_dir = "${path.module}/../bloomberg"
-  specs_by_name = {
-    for f in fileset(local.clients_dir, "*/jurisdiction-spec.yaml") :
-    yamldecode(file("${local.clients_dir}/${f}")).jurisdiction_name => {
-      dir  = dirname(f)
-      spec = yamldecode(file("${local.clients_dir}/${f}"))
-    }...
-  }
-
-  duplicate_jurisdiction_names = {
-    for name, entries in local.specs_by_name : name => [for e in entries : e.dir] if length(entries) > 1
-  }
-
-  specs = { for name, entries in local.specs_by_name : name => entries[0].spec }
+  # Read from every jurisdiction's spec sheet in S3 (modules/spec_sheet_store), keyed by
+  # jurisdiction_name.
+  specs = module.config.specs
 
   jurisdiction_regions = {
     for j, spec in local.specs : j => try(spec.aws_region, local.default_aws_region)
@@ -96,8 +98,8 @@ locals {
   audit_data_store_enabled = false
 
   # SES identities used by more than one jurisdiction, created in every region in use. Shared with
-  # tofu_root_modules/bloomberg/<client>/, which lets each jurisdiction's API send from them.
-  shared_settings       = yamldecode(file("${path.module}/shared_settings.yaml"))
+  # tofu_root_modules/bloomberg/jurisdiction, which lets each jurisdiction's API send from them.
+  shared_settings       = module.config.shared_settings
   shared_ses_identities = try(local.shared_settings.ses_identities, [])
 
   # The VPC every jurisdiction in a region runs in. The jurisdiction stacks look it up by this name
@@ -107,7 +109,7 @@ locals {
   grafana_editor_group_ids = try(local.shared_settings.grafana_editor_group_ids, [])
 
   # The one Prometheus workspace and Grafana every jurisdiction's metrics go to. Its region is in
-  # shared_settings.yaml, which the jurisdiction stacks read too. They find the workspace by this
+  # the shared settings, which the jurisdiction stacks read too. They find the workspace by this
   # alias (the stack's observability_workspace_alias), so keep that in sync.
   observability_region = try(local.shared_settings.observability_region, local.default_aws_region)
   observability_name   = "bloom-shared"
@@ -121,6 +123,22 @@ locals {
   # The peer must be in the same region. A jurisdiction then opts its database in with
   # vpc_peering_settings in its spec sheet.
   vpc_peerings = {}
+}
+
+# Reads the configuration from S3. Pinned to the bucket's region.
+provider "aws" {
+  alias               = "config"
+  profile             = var.aws_profile != "" ? var.aws_profile : null
+  region              = local.tofu_state_bucket_region
+  allowed_account_ids = [local.aws_account_number]
+}
+
+# The spec sheets and shared settings, kept out of this repository; see ../bloomberg/README.md.
+module "config" {
+  source    = "../../tofu_importable_modules/bloomberg_deployment/modules/spec_sheet_store"
+  providers = { aws = aws.config }
+
+  bucket = var.tofu_state_bucket
 }
 
 provider "aws" {
@@ -313,16 +331,12 @@ output "jurisdiction_regions" {
   description = "The region each jurisdiction's spec sheet deploys it to."
 
   precondition {
-    condition     = length(local.duplicate_jurisdiction_names) == 0
-    error_message = "More than one client directory uses the same jurisdiction_name: ${jsonencode(local.duplicate_jurisdiction_names)}"
-  }
-  precondition {
     condition     = length(module.spec_sheet_checks.duplicate_hostnames) == 0
     error_message = "More than one jurisdiction uses the same host name (domain_name or partners.<domain_name>): ${jsonencode(module.spec_sheet_checks.duplicate_hostnames)}"
   }
   precondition {
     condition     = length(module.spec_sheet_checks.duplicate_ses_identities) == 0
-    error_message = "The same SES identity is created more than once in a region (spec sheets' ses_identities and shared_settings.yaml): ${jsonencode(module.spec_sheet_checks.duplicate_ses_identities)}"
+    error_message = "The same SES identity is created more than once in a region (spec sheets' ses_identities and the shared settings): ${jsonencode(module.spec_sheet_checks.duplicate_ses_identities)}"
   }
 }
 

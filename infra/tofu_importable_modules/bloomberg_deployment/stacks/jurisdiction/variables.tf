@@ -323,7 +323,7 @@ variable "observability_collection_enabled" {
 
 variable "observability_region" {
   type        = string
-  description = "Region of the central Prometheus workspace. The client roots pass observability_region from tofu_root_modules/bloomberg_shared/shared_settings.yaml."
+  description = "Region of the central Prometheus workspace. tofu_root_modules/bloomberg/jurisdiction passes observability_region from the shared settings (bloomberg-config/_shared/shared_settings.yaml in S3)."
   default     = "us-west-2"
   nullable    = false
 }

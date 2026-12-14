@@ -1,29 +1,16 @@
-# Deploys one jurisdiction from its spec sheet. Called by each client's root module in
-# tofu_root_modules/bloomberg/<client>/, which only adds its own backend (its own state file) and
-# the AWS provider.
+# Deploys one jurisdiction from its spec sheet. Called by tofu_root_modules/bloomberg/jurisdiction,
+# which reads the spec sheets from S3 (modules/spec_sheet_store) and adds its own backend (its own
+# state file) and the AWS provider.
 #
-# Reads every other client's spec sheet too, but only to check that host names, SES identities and
-# jurisdiction names are unique across the account. It never deploys anything for them.
+# Takes every other jurisdiction's spec sheet too, but only to check that host names and SES
+# identities are unique across the account. It never deploys anything for them.
 
 locals {
   default_aws_region = "us-west-2"
 
-  spec = yamldecode(file(var.spec_sheet_file))
-
-  # Every client's spec sheet, grouped by jurisdiction_name so a name used twice is caught below
-  # rather than failing with a duplicate key error.
-  spec_files = fileset(var.clients_dir, "*/jurisdiction-spec.yaml")
-  specs_by_name = {
-    for f in local.spec_files :
-    yamldecode(file("${var.clients_dir}/${f}")).jurisdiction_name => {
-      dir  = dirname(f)
-      spec = yamldecode(file("${var.clients_dir}/${f}"))
-    }...
-  }
-  duplicate_names = { for name, entries in local.specs_by_name : name => [for e in entries : e.dir] if length(entries) > 1 }
-  specs           = { for name, entries in local.specs_by_name : name => entries[0].spec }
-
-  shared_settings = yamldecode(file(var.shared_settings_file))
+  spec            = var.spec
+  specs           = var.all_specs
+  shared_settings = var.shared_settings
 
   # SES identities bloomberg_shared creates in every region; the API may send from them too.
   shared_ses_identities = try(local.shared_settings.ses_identities, [])

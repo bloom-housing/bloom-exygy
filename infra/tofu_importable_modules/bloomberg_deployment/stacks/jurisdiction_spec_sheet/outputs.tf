@@ -3,16 +3,12 @@ output "jurisdiction" {
   description = "Jurisdiction this state file belongs to."
 
   precondition {
-    condition     = length(local.duplicate_names) == 0
-    error_message = "More than one client directory uses the same jurisdiction_name, so their resource names would collide: ${jsonencode(local.duplicate_names)}"
-  }
-  precondition {
     condition     = length(local.my_duplicate_hostnames) == 0
     error_message = "Another jurisdiction's spec sheet uses the same host name (domain_name or partners.<domain_name>): ${jsonencode(local.my_duplicate_hostnames)}"
   }
   precondition {
     condition     = length(local.my_duplicate_ses_identities) == 0
-    error_message = "This jurisdiction's ses_identities are also created by another spec sheet, or by bloomberg_shared (shared_settings.yaml), in the same region: ${jsonencode(local.my_duplicate_ses_identities)}"
+    error_message = "This jurisdiction's ses_identities are also created by another spec sheet, or by bloomberg_shared (the shared settings), in the same region: ${jsonencode(local.my_duplicate_ses_identities)}"
   }
 }
 

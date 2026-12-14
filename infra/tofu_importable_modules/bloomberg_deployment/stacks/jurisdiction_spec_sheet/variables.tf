@@ -1,18 +1,18 @@
-variable "spec_sheet_file" {
-  type        = string
-  description = "Path to this client's jurisdiction-spec.yaml."
+variable "spec" {
+  type        = any
+  description = "This jurisdiction's decoded jurisdiction-spec.yaml."
   nullable    = false
 }
 
-variable "clients_dir" {
-  type        = string
-  description = "Directory holding every client's directory (tofu_root_modules/bloomberg). Their spec sheets are read only for the uniqueness checks."
+variable "all_specs" {
+  type        = any
+  description = "Every jurisdiction's decoded spec sheet, keyed by jurisdiction_name, this one included. Only used for the uniqueness checks."
   nullable    = false
 }
 
-variable "shared_settings_file" {
-  type        = string
-  description = "Path to tofu_root_modules/bloomberg_shared/shared_settings.yaml."
+variable "shared_settings" {
+  type        = any
+  description = "The decoded shared_settings.yaml (bloomberg_shared)."
   nullable    = false
 }
 

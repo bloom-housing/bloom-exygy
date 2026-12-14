@@ -22,4 +22,19 @@ data "aws_iam_policy_document" "state" {
       ],
     )
   }
+
+  dynamic "statement" {
+    # Read-only: the configuration the deployments read (e.g. bloomberg-config/<jurisdiction>/
+    # jurisdiction-spec.yaml). Only admins write it, so a deploy can't change its own inputs.
+    for_each = length(var.read_only_config_key_prefixes) > 0 ? [1] : []
+    content {
+      # The aws_s3_object data source reads the exact version it found (the bucket is versioned),
+      # which needs GetObjectVersion as well.
+      actions = ["s3:GetObject", "s3:GetObjectVersion"]
+      resources = [
+        for prefix in var.read_only_config_key_prefixes :
+        "arn:aws:s3:::${var.bloom_deployment_tofu_state_bucket_name}/${prefix}/*"
+      ]
+    }
+  }
 }

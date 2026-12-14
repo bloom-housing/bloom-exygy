@@ -60,6 +60,8 @@ module "deployer_permission_set" {
 
   # Multi-jurisdiction deployment in this account: tofu_root_modules/bloomberg and bloomberg_shared.
   additional_tofu_state_key_prefixes = ["bloomberg"]
+  # Their spec sheets and shared settings (modules/spec_sheet_store), which admins edit.
+  read_only_config_key_prefixes = ["bloomberg-config"]
 
   # Jurisdictions can be in any region the jurisdiction stack accepts (its aws_region validation).
   bloom_deployment_aws_regions = ["us-east-1", "us-east-2", "us-west-1", "us-west-2"]
