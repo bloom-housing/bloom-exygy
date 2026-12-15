@@ -7,6 +7,7 @@ variable "aws_profile" {
 variable "git_sha" {
   type        = string
   description = "This is the git_sha of the bloom core commit that is to be deployed"
+  default     = "3de29045580ba129a7cee4030085e64edaa539de"
 }
 
 variable "observability_collection_enabled" {

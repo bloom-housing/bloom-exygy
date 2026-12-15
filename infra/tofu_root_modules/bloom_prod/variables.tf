@@ -7,6 +7,11 @@ variable "aws_profile" {
 variable "git_sha" {
   type        = string
   description = "This is the git_sha of the bloom core commit that is to be deployed"
+
+  validation {
+    condition     = can(regex("^[0-9a-f]{40}$", var.git_sha))
+    error_message = "git_sha must be a full 40-character lowercase hex git SHA."
+  }
 }
 
 variable "observability_collection_enabled" {

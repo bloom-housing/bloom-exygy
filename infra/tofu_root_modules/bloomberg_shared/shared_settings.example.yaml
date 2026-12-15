@@ -1,0 +1,32 @@
+# Example settings for resources shared by every jurisdiction. The real file lives in S3, not in
+# this repository: s3://<tofu_state_bucket>/bloomberg-config/_shared/shared_settings.yaml
+# Copy this to infra/.bloomberg-config/_shared/shared_settings.yaml, fill it in, and upload it with:
+#   scripts/bloomberg-config.sh push _shared
+#
+# Read by bloomberg_shared, which creates these resources, and by every jurisdiction
+# (tofu_root_modules/bloomberg/jurisdiction), which uses them.
+
+# Region of the one Prometheus and Grafana workspace every jurisdiction sends metrics to. Changing
+# it replaces both workspaces, losing stored metrics and anything edited by hand in Grafana. To
+# change it: set grafana_content_enabled false and apply, change this and apply, set
+# grafana_content_enabled true and apply, then apply every client with
+# observability_collection_enabled.
+observability_region: us-east-1
+
+# Whether bloomberg_shared manages Grafana's data sources and dashboards. Must be false for any
+# apply that creates or replaces the Grafana workspace (the first apply, or a region change): the
+# grafana provider can't be configured until the workspace exists. Set true once it does.
+grafana_content_enabled: false
+
+# SES identities used by more than one jurisdiction. SES identities, and SES production access, are
+# per region, so bloomberg_shared creates these in every region a jurisdiction uses, and each
+# region's copy is verified separately. An identity that belongs to one jurisdiction goes in that
+# jurisdiction's spec sheet instead. No identity may appear both here and in a spec sheet.
+ses_identities:
+  - example.org
+  - notifications@example.org
+
+# IAM Identity Center groups that get the editor role in the one Grafana workspace, which holds
+# every jurisdiction's dashboards and the global health dashboard.
+grafana_editor_group_ids:
+  - 00000000-0000-0000-0000-000000000000
