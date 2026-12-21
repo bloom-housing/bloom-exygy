@@ -65,6 +65,12 @@ variable "secretsmanager_mapbox_api_key_arn" {
   description = "ARN for the Mapbox api key"
 }
 
+variable "secretsmanager_admin_password_arn" {
+  type        = string
+  description = "ARN of the password for the admin dbseed creates, or null if there isn't one."
+  default     = null
+}
+
 variable "secretsmanager_google_translate_api_key_arn" {
   type        = string
   description = "ARN for the Google Translate api key"

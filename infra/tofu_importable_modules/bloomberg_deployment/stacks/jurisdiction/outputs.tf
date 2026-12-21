@@ -42,3 +42,8 @@ output "sms_phone_number" {
   value       = module.sms.sms_phone_number
   description = "Phone number the Bloom API sends SMS from. Null if SMS is not configured. US numbers must be registered (toll-free verification or 10DLC) before carriers deliver their messages."
 }
+
+output "admin_password_secret_arn" {
+  value       = module.secretsmanager.admin_password_secret_arn
+  description = "Secrets Manager secret holding the initial password of the admin dbseed creates (DBSEED_ADMIN_EMAIL), or null. Read it with: aws secretsmanager get-secret-value --secret-id <arn> --query SecretString --output text"
+}

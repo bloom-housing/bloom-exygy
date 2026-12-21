@@ -93,7 +93,11 @@ locals {
     }
     }, var.bloom_dbseed_image == "" ? {} : {
     "dbseed" = {
-      task_execution_policy_extra_statements = []
+      task_execution_policy_extra_statements = var.secretsmanager_admin_password_arn == null ? [] : [{
+        Action   = "secretsmanager:GetSecretValue"
+        Effect   = "Allow"
+        Resource = var.secretsmanager_admin_password_arn
+      }]
       container_policy = jsonencode({
         Version = "2012-10-17"
         Statement = [{

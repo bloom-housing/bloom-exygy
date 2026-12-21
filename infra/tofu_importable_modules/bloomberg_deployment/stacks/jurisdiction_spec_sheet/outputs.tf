@@ -26,3 +26,8 @@ output "sms_phone_number" {
   value       = module.jurisdiction.sms_phone_number
   description = "Phone number the Bloom API sends SMS from, if SMS is configured."
 }
+
+output "admin_password_secret_arn" {
+  value       = module.jurisdiction.admin_password_secret_arn
+  description = "Secrets Manager secret holding the initial password of the admin dbseed creates, or null."
+}

@@ -6,3 +6,8 @@ output "api_key_secret_arns" {
   }
   description = "ARNs of the API key secrets in Secrets Manager."
 }
+
+output "admin_password_secret_arn" {
+  value       = one(aws_secretsmanager_secret.admin_password[*].arn)
+  description = "ARN of the dbseed admin password secret, or null if there isn't one."
+}

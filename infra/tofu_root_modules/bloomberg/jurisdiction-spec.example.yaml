@@ -74,6 +74,20 @@ bloom_services_config:
   bloom_dbseed:
     enabled: true
     image_override: ""
+    # Change to run dbseed again. A production seed is safe to re-run: it keeps existing rows.
+    run_number: 1
+    # The jurisdiction name and languages come from bloom_public_site above. Other settings
+    # (see api/.env.template in Bloom):
+    env_vars:
+      # production (default): just this jurisdiction. staging: sample listings and test users.
+      DBSEED_ENVIRONMENT_TYPE: production
+      # First partners-site admin. Their initial password is generated into Secrets Manager (the
+      # admin_password_secret_arn output); never put DBSEED_ADMIN_PASSWORD here.
+      DBSEED_ADMIN_EMAIL: admin@example.org
+      DBSEED_EMAIL_FROM_ADDRESS: "Example County Housing <no-reply@example.org>" # a verified SES identity
+      # DBSEED_FEATURE_FLAGS: enableFaq,enableGeocodingPreferences
+      # Staging only: which sample jurisdiction to copy (Bloomington, Lakeview, Angelopolis, NadaHill).
+      # DBSEED_JURISDICTION: Bloomington
 
 database_config:
   instance_class: db.t4g.micro

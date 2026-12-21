@@ -30,3 +30,33 @@ resource "aws_secretsmanager_secret" "api_jwt_signing_key" {
   name_prefix             = "${var.name_prefix}-api-jwt-signing-key" # avoids 'you can't create this secret because a secret with this name is already scheduled for deletion' issue when re-deploying an account.
   recovery_window_in_days = 7                                        # minimum
 }
+
+# Password for the first partners-site admin, which dbseed creates (DBSEED_ADMIN_EMAIL). Like the
+# JWT key, the value is ephemeral and write-only, so it's never stored in tofu state; read it from
+# Secrets Manager. It meets Bloom's password rules (api/src/utilities/password-regex.ts).
+ephemeral "random_password" "admin_password" {
+  count            = var.create_admin_password ? 1 : 0
+  length           = 24
+  min_upper        = 1
+  min_lower        = 1
+  min_numeric      = 1
+  min_special      = 1
+  override_special = "#?!@$%^&*-"
+}
+
+resource "aws_secretsmanager_secret" "admin_password" {
+  count                   = var.create_admin_password ? 1 : 0
+  region                  = var.aws_region
+  description             = "Initial password of the Bloom partners admin that dbseed creates. Only used when the admin is first created; changing it later does not change their password."
+  name_prefix             = "${var.name_prefix}-admin-password-"
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "admin_password" {
+  count     = var.create_admin_password ? 1 : 0
+  region    = var.aws_region
+  secret_id = aws_secretsmanager_secret.admin_password[0].id
+
+  secret_string_wo         = ephemeral.random_password.admin_password[0].result
+  secret_string_wo_version = 1
+}

@@ -19,10 +19,24 @@ locals {
     },
     { bloom_otel_collector = var.otel_collector_image },
   )
+
   images = {
     for svc, image in local.default_images :
     svc => local.services[svc].image_override != "" ? local.services[svc].image_override : image
   }
+
+  # dbseed must create the jurisdiction under the same name the public site looks up, and with the
+  # languages the site offers, so both default to the public site's settings. Any DBSEED_* var set
+  # in bloom_dbseed.env_vars wins.
+  public_site_env = local.services.bloom_public_site.env_vars
+  dbseed_env_vars = merge(
+    { DBSEED_JURISDICTION_NAME = local.public_site_env["JURISDICTION_NAME"] },
+    contains(keys(local.public_site_env), "LANGUAGES") ? { DBSEED_LANGUAGES = local.public_site_env["LANGUAGES"] } : {},
+    local.services.bloom_dbseed.env_vars,
+  )
+
+  # A generated password for the admin dbseed creates, when the spec names one.
+  create_admin_password = local.services.bloom_dbseed.enabled && contains(keys(local.services.bloom_dbseed.env_vars), "DBSEED_ADMIN_EMAIL")
 
   # The modules below treat an empty dbseed image as "don't run dbseed".
   bloom_dbseed_image = local.services.bloom_dbseed.enabled ? local.images.bloom_dbseed : ""
@@ -74,6 +88,7 @@ module "ecs_cluster" {
   secretsmanager_api_jwt_signing_key_arn      = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
   secretsmanager_mapbox_api_key_arn           = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
   secretsmanager_google_translate_api_key_arn = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
+  secretsmanager_admin_password_arn           = module.secretsmanager.admin_password_secret_arn
 
   ses_identity_arns = concat(
     module.ses.identity_arns,
@@ -316,8 +331,13 @@ module "ecs_dbseed_task" {
 
   bloom_dbseed_run_number = local.services.bloom_dbseed.run_number
   bloom_dbseed_image      = local.bloom_dbseed_image
+  bloom_dbseed_env_vars   = local.dbseed_env_vars
 
-  domain_name = var.domain_name
+  secretsmanager_admin_password_arn = module.secretsmanager.admin_password_secret_arn
+
+  domain_name       = var.domain_name
+  jurisdiction_name = var.jurisdiction_name
+  is_prod           = local.is_prod
 }
 
 module "rds" {
@@ -348,6 +368,8 @@ module "s3" {
 module "secretsmanager" {
   source      = "../../modules/secretsmanager"
   name_prefix = local.name_prefix
+
+  create_admin_password = local.create_admin_password
 
   aws_profile = var.aws_profile
   aws_region  = var.aws_region

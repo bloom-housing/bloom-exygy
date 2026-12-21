@@ -208,7 +208,6 @@ variable "bloom_services_config" {
         memory_mib = optional(number, 2 * 1024) # 2GiB
       }), {})
       autoscaling = optional(object({
-        enabled   = optional(bool, true)
         min_tasks = optional(number, 1)
         max_tasks = optional(number, 2)
       }), {})
@@ -222,7 +221,6 @@ variable "bloom_services_config" {
         memory_mib = optional(number, 4 * 1024) # 4GiB
       }), {})
       autoscaling = optional(object({
-        enabled   = optional(bool, true)
         min_tasks = optional(number, 1)
         max_tasks = optional(number, 2)
       }), {})
@@ -236,7 +234,6 @@ variable "bloom_services_config" {
         memory_mib = optional(number, 6 * 1024) # 6GiB
       }), {})
       autoscaling = optional(object({
-        enabled   = optional(bool, true)
         min_tasks = optional(number, 1)
         max_tasks = optional(number, 2)
       }), {})
@@ -249,9 +246,11 @@ variable "bloom_services_config" {
     }), {})
 
     bloom_dbseed = optional(object({
-      # Seeding writes sample data into the database, so it is opt-in per jurisdiction.
+      # Creates the jurisdiction (and, with DBSEED_ENVIRONMENT_TYPE=staging, sample data). Opt-in
+      # per jurisdiction. Settings are DBSEED_* env vars; see api/.env.template in Bloom.
       enabled        = optional(bool, false)
       image_override = optional(string, "")
+      env_vars       = optional(map(string), {})
       # Change to trigger another run of the dbseed process.
       run_number = optional(number, 1)
     }), {})
@@ -274,19 +273,26 @@ variable "bloom_services_config" {
     error_message = "For each service, autoscaling.min_tasks must be greater than 0 and less than or equal to autoscaling.max_tasks."
   }
 
-  validation {
-    condition = alltrue([
-      for svc in ["bloom_api", "bloom_partners_site", "bloom_public_site"] :
-      var.bloom_services_config[svc].autoscaling.enabled
-    ])
-    error_message = "autoscaling.enabled = false is not supported yet: the ECS service modules always create autoscaling. Remove the setting or set it to true."
-  }
-
   # The public site's build calls process.env.jurisdictionName.replace(...) while prerendering, so
   # without it the container crashes on start. Checked here so this fails at plan, not in ECS.
   validation {
     condition     = trimspace(lookup(var.bloom_services_config.bloom_public_site.env_vars, "JURISDICTION_NAME", "")) != ""
     error_message = "bloom_services_config.bloom_public_site.env_vars.JURISDICTION_NAME is required: set it to the jurisdiction's name in the database (the one dbseed created, e.g. Bloomington)."
+  }
+
+  # dbseed takes its jurisdiction name from JURISDICTION_NAME, so overriding it with a different
+  # name would seed a jurisdiction the public site can't find.
+  validation {
+    condition = !contains(keys(var.bloom_services_config.bloom_dbseed.env_vars), "DBSEED_JURISDICTION_NAME") || (
+      var.bloom_services_config.bloom_dbseed.env_vars["DBSEED_JURISDICTION_NAME"] == lookup(var.bloom_services_config.bloom_public_site.env_vars, "JURISDICTION_NAME", "")
+    )
+    error_message = "bloom_services_config.bloom_dbseed.env_vars.DBSEED_JURISDICTION_NAME must equal bloom_public_site.env_vars.JURISDICTION_NAME. Leave it out: dbseed uses JURISDICTION_NAME by default."
+  }
+
+  # The spec is stored in S3 and copied into the task definition, so it's no place for a password.
+  validation {
+    condition     = !contains(keys(var.bloom_services_config.bloom_dbseed.env_vars), "DBSEED_ADMIN_PASSWORD")
+    error_message = "Don't set DBSEED_ADMIN_PASSWORD in the spec. Setting DBSEED_ADMIN_EMAIL generates the password in Secrets Manager (see the admin_password_secret_arn output)."
   }
 }
 

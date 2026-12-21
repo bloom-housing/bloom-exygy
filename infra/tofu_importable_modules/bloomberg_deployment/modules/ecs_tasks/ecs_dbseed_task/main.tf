@@ -9,6 +9,7 @@ locals {
     DB_USE_RDS_IAM_AUTH                       = "1"
     DBSEED_PUBLIC_SITE_BASE_URL               = "https://${var.domain_name}"
     DBSEED_USE_FULL_CLOUDINARY_URL_AS_FILE_ID = "1"
+    DBSEED_ENVIRONMENT_TYPE                   = "staging" # this is seperate from the NODE_ENV type
   }
 }
 
@@ -37,7 +38,12 @@ resource "aws_ecs_task_definition" "bloom_dbseed" {
     {
       name        = "bloom-dbseed"
       image       = var.bloom_dbseed_image
-      environment = [for k, v in local.dbseed_env_vars : { name = k, value = v }]
+      environment = [for k, v in merge(local.dbseed_env_vars, var.bloom_dbseed_env_vars) : { name = k, value = v }]
+      # ECS reads the secret when the task starts, so the password isn't in the task definition.
+      secrets = var.secretsmanager_admin_password_arn == null ? [] : [{
+        name      = "DBSEED_ADMIN_PASSWORD"
+        valueFrom = var.secretsmanager_admin_password_arn
+      }]
 
       logConfiguration = {
         logDriver = "awslogs"

@@ -23,3 +23,10 @@ variable "name_prefix" {
   description = "Prefix for the names of the resources in this module, unique per jurisdiction (e.g. bloom-alameda). Several jurisdictions share one AWS account, so names must not collide."
   nullable    = false
 }
+
+variable "create_admin_password" {
+  type        = bool
+  description = "If true, generate a password for the admin that dbseed creates and store it in Secrets Manager."
+  default     = false
+  nullable    = false
+}

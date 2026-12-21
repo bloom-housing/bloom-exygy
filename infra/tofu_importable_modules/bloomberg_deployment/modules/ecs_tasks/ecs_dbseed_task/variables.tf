@@ -1,5 +1,3 @@
-
-
 variable "aws_profile" {
   type        = string
   description = "AWS CLI profile to use when running aws commands in local-exec provisioners."
@@ -76,8 +74,31 @@ variable "bloom_dbseed_image" {
   description = "Container image for the Bloom dbinit process."
 }
 
+variable "bloom_dbseed_env_vars" {
+  type        = map(any)
+  description = "Environment variables for the Bloom DBSeed tasks. This is merged with the default env vars set in the main.tf file, with these variables taking precedence."
+  default     = {}
+}
+
 variable "name_prefix" {
   type        = string
   description = "Prefix for the names of the resources in this module, unique per jurisdiction (e.g. bloom-alameda). Several jurisdictions share one AWS account, so names must not collide."
   nullable    = false
+}
+
+variable "jurisdiction_name" {
+  type        = string
+  description = "Name of the jurisdiction for DBSeed task"
+}
+
+variable "is_prod" {
+  type        = bool
+  description = "Whether the of environment this deployment is going in is production or not"
+  default     = false
+}
+
+variable "secretsmanager_admin_password_arn" {
+  type        = string
+  description = "ARN of the Secrets Manager secret passed to dbseed as DBSEED_ADMIN_PASSWORD, or null for none."
+  default     = null
 }
