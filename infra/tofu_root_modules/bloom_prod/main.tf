@@ -161,3 +161,10 @@ output "grafana_url" {
   value       = module.bloom_deployment.grafana_url
   description = "URL of the managed grafana workspace."
 }
+
+# Read by the PR plan/apply workflow so infra-only changes keep the image that is already
+# deployed. Only the image deploy workflow changes it.
+output "deployed_git_sha" {
+  value       = var.git_sha
+  description = "git SHA of the Bloom images currently deployed."
+}

@@ -1,0 +1,99 @@
+# Example spec sheet for one jurisdiction. The real ones live in S3, not in this repository:
+#   s3://<tofu_state_bucket>/bloomberg-config/<jurisdiction_name>/jurisdiction-spec.yaml
+# Copy this to infra/.bloomberg-config/<jurisdiction_name>/jurisdiction-spec.yaml, fill it in, and
+# upload it with: scripts/bloomberg-config.sh push <jurisdiction_name>
+#
+# Deployed by tofu_root_modules/bloomberg/jurisdiction into its own state file,
+# bloomberg/<jurisdiction_name>/terraform.tfstate. Every jurisdiction is deployed into the same AWS
+# account.
+#
+# jurisdiction_name must equal the directory it is uploaded to. Changing it renames every resource,
+# so set it once. At most 17 characters.
+jurisdiction_name: example-jurisdiction
+env_type: dev
+aws_region: us-east-1
+# Must be unique across all spec sheets; the site is served on it and on partners.<domain_name>.
+domain_name: housing.example.org
+# Leave false for the first apply, which requests the TLS certificate and outputs the DNS records
+# to add (dns_records.certificate_validation). Set true once certificate_status is ISSUED; the
+# next apply creates the load balancer and the public and partners sites.
+certificate_validated: false
+ecs_logs_retention_days: 0
+
+# Bloom release to run. Leave unset to use the one pinned for every jurisdiction in the shared
+# settings (_shared/shared_settings.yaml); set a git sha to override it for this jurisdiction only.
+# Each service can also pin its own image with image_override.
+# base_deployment_image: <git sha>
+
+# Sends the API and sites' metrics to the central Prometheus workspace and Grafana in
+# tofu_root_modules/bloomberg_shared. Grafana access is set in the shared settings
+# (bloomberg-config/_shared/shared_settings.yaml).
+observability_collection_enabled: false
+
+# Only identities specific to this jurisdiction, created in its region. The API may send from these
+# and from the shared ones in the shared settings; an identity
+# may not be listed in both, or in two spec sheets in the same region.
+ses_identities: []
+
+bloom_services_config:
+  bloom_api:
+    image_override: ""
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 1024 # 1 CPU
+      memory_mib: 2048 # 2GiB
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 1
+
+  bloom_partners_site:
+    image_override: ""
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 2048 # 2 CPU
+      memory_mib: 4096 # 4GiB
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 1
+
+  bloom_public_site:
+    image_override: ""
+    env_vars:
+      # Required: must match the jurisdiction's name in the database (the one dbseed created).
+      JURISDICTION_NAME: Example County
+      LANGUAGES: en,es,zh,vi,tl,ko,hy
+      RTL_LANGUAGES: ar,fa
+    resource_limits: # TODO why? Keep in sync with docker-compose.yml
+      vcpu: 2048 # 2 CPU
+      memory_mib: 6144 # 6GiB
+    autoscaling:
+      enabled: true
+      min_tasks: 1
+      max_tasks: 1
+
+  bloom_dbinit:
+    image_override: ""
+  bloom_dbseed:
+    enabled: true
+    image_override: ""
+    # Change to run dbseed again. A production seed is safe to re-run: it keeps existing rows.
+    run_number: 1
+    # The jurisdiction name and languages come from bloom_public_site above. Other settings
+    # (see api/.env.template in Bloom):
+    env_vars:
+      # production (default): just this jurisdiction. staging: sample listings and test users.
+      DBSEED_ENVIRONMENT_TYPE: production
+      # First partners-site admin. Their initial password is generated into Secrets Manager (the
+      # admin_password_secret_arn output); never put DBSEED_ADMIN_PASSWORD here.
+      DBSEED_ADMIN_EMAIL: admin@example.org
+      DBSEED_EMAIL_FROM_ADDRESS: "Example County Housing <no-reply@example.org>" # a verified SES identity
+      # DBSEED_FEATURE_FLAGS: enableFaq,enableGeocodingPreferences
+      # Staging only: which sample jurisdiction to copy (Bloomington, Lakeview, Angelopolis, NadaHill).
+      # DBSEED_JURISDICTION: Bloomington
+
+database_config:
+  instance_class: db.t4g.micro
+  starting_storage_gb: 5
+  max_storage_gb: 10
+  backup_retention_days: 7
+  db_high_availability: false

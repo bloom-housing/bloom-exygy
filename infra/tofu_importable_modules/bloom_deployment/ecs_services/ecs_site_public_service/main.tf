@@ -8,15 +8,13 @@ locals {
     LISTINGS_QUERY                = "/listings"
     MAX_BROWSE_LISTINGS           = "10"
     HOUSING_COUNSELOR_SERVICE_URL = "/get-assistance"
-    IDLE_TIMEOUT                  = "5"  # seconds
-    CACHE_REVALIDATE              = "30" # seconds
     SHOW_PUBLIC_LOTTERY           = "TRUE"
     SHOW_MANDATED_ACCOUNTS        = "FALSE"
     SHOW_PWDLESS                  = "FALSE"
     SHOW_NEW_SEEDS_DESIGNS        = "TRUE"
     NON_PROD_BANNER               = "FALSE"
     IDLE_TIMEOUT                  = "5"    # seconds
-    CACHE_REVALIDATE              = "3600" # seconds; a save asks for a rebuild rather than waiting this out.Expand commentComment on line R12Resolved as Won't fix
+    CACHE_REVALIDATE              = "3600" # seconds; a save asks for a rebuild rather than waiting this out.
     LISTING_CACHE_REVALIDATE      = "30"   # seconds; listing paths cannot be named for a rebuild.
   }
 }
@@ -24,7 +22,7 @@ locals {
 # One A record per running task, so the api can post the revalidation call to each of them.
 resource "aws_service_discovery_service" "site_public" {
   region = var.aws_region
-  name   = "site-public"
+  name   = "site-public" # keep in sync with PUBLIC_SITE_DISCOVERY_NAME in ecs_api_service.
   dns_config {
     namespace_id   = var.aws_service_discovery_private_dns_namespace_id
     routing_policy = "MULTIVALUE"

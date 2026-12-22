@@ -106,3 +106,8 @@ memory-bank/
 
 infra/local/*
 infra/data_to_import.sql
+
+# Multi-jurisdiction configuration and account values, kept out of this repository (see
+# infra/tofu_root_modules/bloomberg/README.md).
+infra/.bloomberg-config/
+infra/tofu_root_modules/bloomberg/env.sh
