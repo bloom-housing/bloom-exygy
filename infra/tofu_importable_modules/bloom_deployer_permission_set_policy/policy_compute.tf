@@ -54,6 +54,7 @@ data "aws_iam_policy_document" "compute" {
       "servicediscovery:GetOperation",
       "servicediscovery:ListTagsForResource",
       "servicediscovery:CreateService",
+      "servicediscovery:DeleteService"
     ]
     resources = [
       "arn:aws:ecs:${local.region_account}:cluster/bloom",
