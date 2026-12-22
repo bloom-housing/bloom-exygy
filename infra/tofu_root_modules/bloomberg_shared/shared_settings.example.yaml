@@ -6,6 +6,11 @@
 # Read by bloomberg_shared, which creates these resources, and by every jurisdiction
 # (tofu_root_modules/bloomberg/jurisdiction), which uses them.
 
+# Bloom release every jurisdiction runs: the git sha its images are tagged with (gitsha-<sha>). A
+# jurisdiction can run a different one by setting base_deployment_image in its own spec sheet.
+# Changing this deploys nothing by itself: each jurisdiction picks it up on its next apply.
+base_deployment_image: 943dd0d1a1a376da368ce3a0a0e246c5892fcbfc
+
 # Region of the one Prometheus and Grafana workspace every jurisdiction sends metrics to. Changing
 # it replaces both workspaces, losing stored metrics and anything edited by hand in Grafana. To
 # change it: set grafana_content_enabled false and apply, change this and apply, set

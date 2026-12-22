@@ -20,8 +20,10 @@ domain_name: housing.example.org
 certificate_validated: false
 ecs_logs_retention_days: 0
 
-# Git sha of the Bloom images to deploy. Each service can pin its own image with image_override.
-base_deployment_image: 943dd0d1a1a376da368ce3a0a0e246c5892fcbfc
+# Bloom release to run. Leave unset to use the one pinned for every jurisdiction in the shared
+# settings (_shared/shared_settings.yaml); set a git sha to override it for this jurisdiction only.
+# Each service can also pin its own image with image_override.
+# base_deployment_image: <git sha>
 
 # Sends the API and sites' metrics to the central Prometheus workspace and Grafana in
 # tofu_root_modules/bloomberg_shared. Grafana access is set in the shared settings

@@ -56,7 +56,6 @@ locals {
         ]
         nat             = true                  # to download container image from GitHub.
         security_groups = ["db", "site-public"] # site-public: to ask it to rebuild an edited page.
-        security_groups = ["db"]
       }
     }
     "site-partners" : {

@@ -89,6 +89,11 @@ locals {
           Action   = "secretsmanager:GetSecretValue"
           Effect   = "Allow"
           Resource = var.secretsmanager_mapbox_api_key_arn
+        },
+        {
+          Action   = "secretsmanager:GetSecretValue"
+          Effect   = "Allow"
+          Resource = var.secretsmanager_public_site_revalidate_secret_arn
         }
       ]
       container_policy = length(local.remote_write_statements) == 0 ? null : jsonencode({

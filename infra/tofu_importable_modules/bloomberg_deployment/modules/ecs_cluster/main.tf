@@ -35,8 +35,9 @@ resource "aws_cloudwatch_log_group" "task_logs" {
 }
 
 resource "aws_service_discovery_private_dns_namespace" "bloom" {
-  region      = var.aws_region
-  name        = "bloom.internal"
+  region = var.aws_region
+  # Jurisdictions in a region share one VPC, which can't have two private DNS zones with one name.
+  name        = "${var.name_prefix}.internal"
   description = "Private DNS namespace resolving each bloom task individually."
   vpc         = var.aws_vpc_id
 }

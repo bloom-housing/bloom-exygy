@@ -68,6 +68,22 @@ configuration. The order is:
 the shared settings. It must be false for the apply that first creates the Grafana workspace, or
 replaces it (e.g. a new `observability_region`): set it true and apply again afterwards.
 
+## Releasing a new version of Bloom
+
+`base_deployment_image` in the shared settings pins the release (a Bloom git sha) every jurisdiction
+runs. To upgrade, change it, `scripts/bloomberg-config.sh push _shared`, and apply each jurisdiction;
+until its next apply, a jurisdiction stays on the release it has. `bloomberg_shared` itself doesn't
+need an apply.
+
+The most specific setting wins:
+
+1. `bloom_services_config.<service>.image_override` in a spec sheet: one service's full image.
+2. `base_deployment_image` in a spec sheet: every Bloom service in that jurisdiction, e.g. to try a
+   release in one jurisdiction first, or hold one back. Remove it to follow the shared release again.
+3. `base_deployment_image` in the shared settings.
+
+The metrics collector isn't part of a Bloom release, so this doesn't change its image.
+
 ## Adding a jurisdiction
 
 1. Copy `jurisdiction-spec.example.yaml` to

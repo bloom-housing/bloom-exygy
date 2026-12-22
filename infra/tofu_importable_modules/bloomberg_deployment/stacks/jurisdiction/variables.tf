@@ -180,7 +180,7 @@ variable "base_deployment_image" {
 
   validation {
     condition     = can(regex("^[0-9a-f]{7,40}$", var.base_deployment_image))
-    error_message = "Must be a git sha (7 to 40 lowercase hex characters), not a full image reference."
+    error_message = "base_deployment_image must be a git sha (7 to 40 lowercase hex characters), not a full image reference. Set it in the shared settings (bloomberg-config/_shared/shared_settings.yaml) for every jurisdiction, or in a jurisdiction's spec sheet to override it."
   }
 }
 

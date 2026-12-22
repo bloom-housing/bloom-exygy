@@ -71,7 +71,7 @@ module "ecs_cluster" {
   source      = "../../modules/ecs_cluster"
   name_prefix = local.name_prefix
 
-  aws_vpc_id = module.vpc.aws_vpc_id
+  aws_vpc_id = local.aws_vpc_id
 
   aws_account_number = var.aws_account_number
   aws_profile        = var.aws_profile

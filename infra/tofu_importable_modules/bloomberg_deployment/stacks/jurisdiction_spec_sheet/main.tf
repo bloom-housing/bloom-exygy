@@ -14,6 +14,14 @@ locals {
 
   # SES identities bloomberg_shared creates in every region; the API may send from them too.
   shared_ses_identities = try(local.shared_settings.ses_identities, [])
+
+  # The release every jurisdiction runs is pinned in the shared settings; a spec sheet that sets
+  # base_deployment_image runs its own instead. A missing or blank value counts as not set. If
+  # neither sets it, "" fails the stack's validation, which says where to set it.
+  base_deployment_image = try(coalesce(
+    try(local.spec.base_deployment_image, null),
+    try(local.shared_settings.base_deployment_image, null),
+  ), "")
 }
 
 # Host names and SES identities must be unique across the account. This plan only fails on
@@ -54,7 +62,7 @@ module "jurisdiction" {
   aws_profile        = var.aws_profile
   aws_region         = try(local.spec.aws_region, local.default_aws_region)
 
-  base_deployment_image = local.spec.base_deployment_image
+  base_deployment_image = local.base_deployment_image
   bloom_services_config = try(local.spec.bloom_services_config, null)
 
   # Optional settings: a key missing from the spec sheet passes null, which falls back to the
