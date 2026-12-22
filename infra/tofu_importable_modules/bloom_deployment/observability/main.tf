@@ -145,27 +145,27 @@ provider "grafana" {
   auth = try(data.external.grafana_token.result.key, "unused")
 }
 
-# resource "grafana_data_source" "prometheus" {
-#   # Matches the datasource ID in the dashboard JSON files in infra/grafana/dashboards/. Is just an
-#   # opaque, auto generated UID.
-#   uid        = "PBFA97CFB590B2093"
-#   type       = "prometheus"
-#   name       = "Prometheus"
-#   is_default = true
-#   url        = aws_prometheus_workspace.bloom.prometheus_endpoint
-#   # The prometheus API returns a 'Warning: Deprecated authentication method' message for this, but
-#   # these are the jsonData settings that are used when adding an aws managed prometheus data source
-#   # through the aws managed grafana UI.
-#   json_data_encoded = jsonencode({
-#     httpMethod    = "GET"
-#     provisionedBy = "aws-datasource-provisioner-app"
-#     sigV4Auth     = true
-#     sigV4AuthType = "ec2_iam_role"
-#     sigV4Region   = var.aws_region
-#   })
-# }
+resource "grafana_data_source" "prometheus" {
+  # Matches the datasource ID in the dashboard JSON files in infra/grafana/dashboards/. Is just an
+  # opaque, auto generated UID.
+  uid        = "PBFA97CFB590B2093"
+  type       = "prometheus"
+  name       = "Prometheus"
+  is_default = true
+  url        = aws_prometheus_workspace.bloom.prometheus_endpoint
+  # The prometheus API returns a 'Warning: Deprecated authentication method' message for this, but
+  # these are the jsonData settings that are used when adding an aws managed prometheus data source
+  # through the aws managed grafana UI.
+  json_data_encoded = jsonencode({
+    httpMethod    = "GET"
+    provisionedBy = "aws-datasource-provisioner-app"
+    sigV4Auth     = true
+    sigV4AuthType = "ec2_iam_role"
+    sigV4Region   = var.aws_region
+  })
+}
 
-# resource "grafana_dashboard" "bloom" {
-#   for_each    = fileset(path.module, "dashboards/*.json")
-#   config_json = file("${path.module}/${each.value}")
-# }
+resource "grafana_dashboard" "bloom" {
+  for_each    = fileset(path.module, "dashboards/*.json")
+  config_json = file("${path.module}/${each.value}")
+}

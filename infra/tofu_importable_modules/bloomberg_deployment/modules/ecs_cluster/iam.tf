@@ -37,6 +37,11 @@ locals {
           Action   = "secretsmanager:GetSecretValue"
           Effect   = "Allow"
           Resource = var.secretsmanager_google_translate_api_key_arn
+        },
+        {
+          Action   = "secretsmanager:GetSecretValue"
+          Effect   = "Allow"
+          Resource = var.secretsmanager_public_site_revalidate_secret_arn
         }
       ]
       # Every jurisdiction shares the account, so the API may only send from this jurisdiction's

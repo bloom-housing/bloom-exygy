@@ -71,6 +71,8 @@ module "ecs_cluster" {
   source      = "../../modules/ecs_cluster"
   name_prefix = local.name_prefix
 
+  aws_vpc_id = module.vpc.aws_vpc_id
+
   aws_account_number = var.aws_account_number
   aws_profile        = var.aws_profile
   aws_region         = var.aws_region
@@ -85,10 +87,10 @@ module "ecs_cluster" {
   ecs_logs_retention_days = local.ecs_logs_retention_days
 
 
-  secretsmanager_api_jwt_signing_key_arn      = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
-  secretsmanager_mapbox_api_key_arn           = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
-  secretsmanager_google_translate_api_key_arn = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
-  secretsmanager_admin_password_arn           = module.secretsmanager.admin_password_secret_arn
+  secretsmanager_api_jwt_signing_key_arn           = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
+  secretsmanager_mapbox_api_key_arn                = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
+  secretsmanager_google_translate_api_key_arn      = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
+  secretsmanager_public_site_revalidate_secret_arn = module.secretsmanager.api_key_secret_arns["public_site_revalidate_secret"]
 
   ses_identity_arns = concat(
     module.ses.identity_arns,
@@ -130,8 +132,8 @@ module "ecs_api_service" {
 
   google_translate_settings = var.google_translate_settings
 
-
-  aws_service_discovery_http_namespace_arn = module.ecs_cluster.aws_service_discovery_http_namespace_arn
+  aws_service_discovery_http_namespace        = module.ecs_cluster.aws_service_discovery_http_namespace
+  aws_service_discovery_private_dns_namespace = module.ecs_cluster.aws_service_discovery_private_dns_namespace
 
   otel_sidecar_container = module.observability.otel_sidecar_containers["api"]
   otel_sidecar_env_vars  = module.observability.otel_env_vars
@@ -149,8 +151,9 @@ module "ecs_api_service" {
   bloom_api_sms_config = var.bloom_api_sms_config
   sms_phone_number     = module.sms.sms_phone_number
 
-  secretsmanager_api_jwt_signing_key_arn      = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
-  secretsmanager_google_translate_api_key_arn = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
+  secretsmanager_api_jwt_signing_key_arn           = module.secretsmanager.api_key_secret_arns["api_jwt_signing_key"]
+  secretsmanager_google_translate_api_key_arn      = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
+  secretsmanager_public_site_revalidate_secret_arn = module.secretsmanager.api_key_secret_arns["public_site_revalidate_secret"]
 }
 
 module "ecs_site_partners_service" {
@@ -231,7 +234,8 @@ module "ecs_site_public_service" {
 
   env_vars = merge(module.observability.otel_env_vars, local.services.bloom_public_site.env_vars)
 
-  aws_service_discovery_http_namespace_arn = module.ecs_cluster.aws_service_discovery_http_namespace_arn
+  aws_service_discovery_http_namespace_arn       = module.ecs_cluster.aws_service_discovery_http_namespace_arn
+  aws_service_discovery_private_dns_namespace_id = module.ecs_cluster.aws_service_discovery_private_dns_namespace.id
 
   otel_sidecar_container = module.observability.otel_sidecar_containers["site-public"]
 
@@ -247,7 +251,8 @@ module "ecs_site_public_service" {
     max_tasks = local.services.bloom_public_site.autoscaling.max_tasks
   }
 
-  secretsmanager_mapbox_api_key_arn = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
+  secretsmanager_mapbox_api_key_arn                = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
+  secretsmanager_public_site_revalidate_secret_arn = module.secretsmanager.api_key_secret_arns["public_site_revalidate_secret"]
 }
 
 resource "time_sleep" "on_dbinit_container_role_creation" {

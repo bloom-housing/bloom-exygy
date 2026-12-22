@@ -43,6 +43,11 @@ variable "aws_prometheus_workspace_arn" {
   default     = null
 }
 
+variable "aws_vpc_id" {
+  type        = string
+  description = "AWS VPC Id"
+}
+
 variable "bloom_dbseed_image" {
   type        = string
   description = "Container image for the Bloom dbseed process. Leave empty to disable running the dbseed process."
@@ -74,6 +79,11 @@ variable "secretsmanager_admin_password_arn" {
 variable "secretsmanager_google_translate_api_key_arn" {
   type        = string
   description = "ARN for the Google Translate api key"
+}
+
+variable "secretsmanager_public_site_revalidate_secret_arn" {
+  type        = string
+  description = "ARN for the public site revalidation secret"
 }
 
 variable "name_prefix" {
