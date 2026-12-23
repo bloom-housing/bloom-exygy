@@ -21,6 +21,9 @@ locals {
     [for i in range(1, length(local.zones) * 2, 2) : cidrsubnet(var.vpc_cidr_range, local.newbits, i)]
   )
 
+  # Zones that get a NAT gateway.
+  nat_zones = var.single_nat_gateway ? slice(local.zones, 0, 1) : local.zones
+
   # One route per (peering, private subnet).
   peering_routes = merge([
     for peer_key, peer in var.vpc_peerings : {
@@ -133,11 +136,12 @@ resource "aws_route_table_association" "public_subnet" {
 }
 
 # ECS tasks in the private subnets still need access to the internet. This is provided by a NAT
-# gateway. A NAT gateway is a zonal resource so provision one in each availability zone. Each
-# private subnet needs a route table with a similar 'catch-all' route, but instead of going to the
-# VPC internet gateway, it goes to the NAT gateway in the zone.
+# gateway. A NAT gateway is a zonal resource so provision one in each availability zone, unless
+# single_nat_gateway is set. Each private subnet needs a route table with a similar 'catch-all'
+# route, but instead of going to the VPC internet gateway, it goes to the NAT gateway in the zone (or
+# to the only one).
 resource "aws_eip" "nat" {
-  for_each = aws_subnet.public
+  for_each = toset(local.nat_zones)
   region   = var.aws_region
   domain   = "vpc"
   tags = {
@@ -146,10 +150,10 @@ resource "aws_eip" "nat" {
 }
 
 resource "aws_nat_gateway" "bloom" {
-  for_each          = aws_subnet.public
+  for_each          = toset(local.nat_zones)
   region            = var.aws_region
   connectivity_type = "public"
-  subnet_id         = each.value.id
+  subnet_id         = aws_subnet.public[each.key].id
   allocation_id     = aws_eip.nat[each.key].id
   tags = {
     Name = "${var.name_prefix}-nat-${each.key}"
@@ -191,7 +195,7 @@ resource "aws_route" "private_nat" {
   region                 = var.aws_region
   route_table_id         = aws_route_table.private[each.key].id
   destination_cidr_block = "0.0.0.0/0"
-  nat_gateway_id         = aws_nat_gateway.bloom[each.key].id
+  nat_gateway_id         = aws_nat_gateway.bloom[var.single_nat_gateway ? local.nat_zones[0] : each.key].id
 }
 
 resource "aws_route" "vpc_peer" {

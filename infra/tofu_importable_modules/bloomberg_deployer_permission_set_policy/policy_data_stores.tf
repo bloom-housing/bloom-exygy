@@ -55,6 +55,7 @@ data "aws_iam_policy_document" "data_stores" {
     ]
     # Matches bloom-<secret> and bloom-<jurisdiction>-<secret>.
     resources = [
+      "arn:aws:secretsmanager:${local.any_region_account}:secret:bloom-*admin-password*",
       "arn:aws:secretsmanager:${local.any_region_account}:secret:bloom-*api-jwt-signing-key*",
       "arn:aws:secretsmanager:${local.any_region_account}:secret:bloom-*google-translate-api-key*",
       "arn:aws:secretsmanager:${local.any_region_account}:secret:bloom-*mapbox-api-key*",

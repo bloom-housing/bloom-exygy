@@ -100,9 +100,12 @@ locals {
     "dbseed" : {
       ingress = null
       egress = {
-        privatelink_services = ["rds"] # to generate an auth token for bloom_api DB user.
-        nat                  = true    # to download container image from GitHub.
-        security_groups      = ["db"]
+        privatelink_services = [
+          "rds",            # to generate an auth token for bloom_api DB user.
+          "secretsmanager", # to read the first admin's password.
+        ]
+        nat             = true # to download container image from GitHub.
+        security_groups = ["db"]
       }
     }
   })

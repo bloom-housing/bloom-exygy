@@ -80,6 +80,7 @@ module "ecs_cluster" {
   aws_db_master_user_secret = module.rds.master_user_secret
   aws_db_instance_id        = module.rds.aws_db_instance_id
 
+  remote_write_enabled         = var.observability_collection_enabled
   aws_prometheus_workspace_arn = try(local.prometheus.arn, null)
 
   bloom_dbseed_image = local.bloom_dbseed_image
@@ -91,6 +92,7 @@ module "ecs_cluster" {
   secretsmanager_mapbox_api_key_arn                = module.secretsmanager.api_key_secret_arns["mapbox_api_key"]
   secretsmanager_google_translate_api_key_arn      = module.secretsmanager.api_key_secret_arns["google_translate_api_key"]
   secretsmanager_public_site_revalidate_secret_arn = module.secretsmanager.api_key_secret_arns["public_site_revalidate_secret"]
+  secretsmanager_admin_password_arn                = module.secretsmanager.admin_password_secret_arn
 
   ses_identity_arns = concat(
     module.ses.identity_arns,

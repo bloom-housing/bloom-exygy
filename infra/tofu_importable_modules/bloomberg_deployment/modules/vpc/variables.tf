@@ -52,6 +52,13 @@ variable "max_availability_zones" {
   }
 }
 
+variable "single_nat_gateway" {
+  type        = bool
+  description = "Use one NAT gateway for every availability zone instead of one in each. Cheaper, but if its zone fails, private subnets in every zone lose internet access. Not for production."
+  default     = false
+  nullable    = false
+}
+
 variable "aws_privatelink_services" {
   type        = list(string)
   description = "AWS services to create PrivateLink endpoints for, so traffic from Bloom services to them stays inside the VPC instead of going over the public internet."

@@ -2,7 +2,7 @@
 locals {
   # The API and sites' collector sidecars write to the central Prometheus workspace
   # (bloomberg_shared), which may be in another region.
-  remote_write_statements = var.aws_prometheus_workspace_arn == null ? [] : [{
+  remote_write_statements = !var.remote_write_enabled ? [] : [{
     Action   = "aps:RemoteWrite"
     Effect   = "Allow"
     Resource = var.aws_prometheus_workspace_arn

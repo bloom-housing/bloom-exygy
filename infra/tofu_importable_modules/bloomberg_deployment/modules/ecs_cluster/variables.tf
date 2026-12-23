@@ -37,6 +37,12 @@ variable "aws_db_instance_id" {
   description = "AWS database instance id"
 }
 
+variable "remote_write_enabled" {
+  type        = bool
+  description = "Whether the API and sites may write metrics to aws_prometheus_workspace_arn. Separate from the ARN because the ARN isn't known at plan time when the workspace is created in the same run."
+  nullable    = false
+}
+
 variable "aws_prometheus_workspace_arn" {
   type        = string
   description = "ARN of the central Prometheus workspace the collector sidecars write to. Null when metrics collection is off."

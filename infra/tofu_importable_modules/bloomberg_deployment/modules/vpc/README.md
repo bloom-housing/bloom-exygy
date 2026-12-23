@@ -12,7 +12,8 @@
 # Provision a private and public subnet for each availability zone in the region. Only load
 # balancers and NAT gateways are provisioned in the public subnets, everything else is provisioned
 # in the private subnets. The Bloom ECS tasks need access to the internet so they can download their
-# docker image and access their dependent services. Access is provided via NAT gateways. Access to
+# docker image and access their dependent services. Access is provided via NAT gateways, one per
+# zone (or one for all zones with single_nat_gateway, to save cost outside production). Access to
 # AWS services is configured through AWS PrivateLink endpoints so that traffic stays in the AWS
 # internal network rather than going over the internet.
 #

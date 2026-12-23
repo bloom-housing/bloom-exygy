@@ -4,17 +4,27 @@
 #
 # bloomberg_shared creates one shared VPC per region that any spec sheet uses. A jurisdiction in a
 # new region needs bloomberg_shared applied first.
+#
+# A root module that creates its own VPC instead (tofu_root_modules/bloom_prodlike) passes it in as
+# var.network, and nothing is looked up.
 locals {
   aws_privatelink_services = ["secretsmanager", "rds", "data-servicediscovery", "aps-workspaces"]
 
-  aws_vpc_id             = one(data.aws_vpcs.shared.ids)
-  aws_private_subnet_ids = sort(data.aws_subnets.private.ids)
-  aws_public_subnet_ids  = sort(data.aws_subnets.public.ids)
-  aws_security_groups    = module.security_groups.aws_security_groups
+  lookup_network = var.network == null
+
+  aws_vpc_id             = local.lookup_network ? one(data.aws_vpcs.shared[0].ids) : var.network.vpc_id
+  aws_private_subnet_ids = local.lookup_network ? sort(data.aws_subnets.private[0].ids) : var.network.private_subnet_ids
+  aws_public_subnet_ids  = local.lookup_network ? sort(data.aws_subnets.public[0].ids) : var.network.public_subnet_ids
+  aws_privatelink_security_group_ids = local.lookup_network ? {
+    for svc, sg in data.aws_security_group.privatelink : svc => sg.id
+  } : var.network.privatelink_security_group_ids
+  aws_security_groups = module.security_groups.aws_security_groups
 }
 
 # aws_vpcs (not aws_vpc) so that a missing network gets a clear error instead of "no matching VPC".
 data "aws_vpcs" "shared" {
+  count = local.lookup_network ? 1 : 0
+
   region = var.aws_region
   tags = {
     Name         = var.shared_network_name
@@ -30,6 +40,8 @@ data "aws_vpcs" "shared" {
 }
 
 data "aws_subnets" "private" {
+  count = local.lookup_network ? 1 : 0
+
   region = var.aws_region
   filter {
     name   = "vpc-id"
@@ -49,6 +61,8 @@ data "aws_subnets" "private" {
 }
 
 data "aws_subnets" "public" {
+  count = local.lookup_network ? 1 : 0
+
   region = var.aws_region
   filter {
     name   = "vpc-id"
@@ -67,7 +81,7 @@ data "aws_subnets" "public" {
 }
 
 data "aws_security_group" "privatelink" {
-  for_each = toset(local.aws_privatelink_services)
+  for_each = toset(local.lookup_network ? local.aws_privatelink_services : [])
   region   = var.aws_region
   vpc_id   = local.aws_vpc_id
   name     = "${var.shared_network_name}-${each.key}-privatelink-endpoint"
@@ -81,7 +95,7 @@ module "security_groups" {
   aws_vpc_id         = local.aws_vpc_id
   bloom_dbseed_image = local.bloom_dbseed_image
 
-  aws_privatelink_security_group_ids = { for svc, sg in data.aws_security_group.privatelink : svc => sg.id }
+  aws_privatelink_security_group_ids = local.aws_privatelink_security_group_ids
 
   vpc_peering_settings = var.vpc_peering_settings
 }

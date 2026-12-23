@@ -154,6 +154,17 @@ variable "shared_network_name" {
   nullable    = false
 }
 
+variable "network" {
+  type = object({
+    vpc_id                         = string
+    private_subnet_ids             = list(string)
+    public_subnet_ids              = list(string)
+    privatelink_security_group_ids = map(string)
+  })
+  description = "VPC to deploy into, when the calling root module creates it itself (modules/vpc). Null, the default, looks up the shared VPC named shared_network_name."
+  default     = null
+}
+
 variable "vpc_peering_settings" {
   type = object({
     aws_account_number        = number
@@ -339,6 +350,15 @@ variable "observability_region" {
   description = "Region of the central Prometheus workspace. tofu_root_modules/bloomberg/jurisdiction passes observability_region from the shared settings (bloomberg-config/_shared/shared_settings.yaml in S3)."
   default     = "us-west-2"
   nullable    = false
+}
+
+variable "prometheus_workspace" {
+  type = object({
+    arn      = string
+    endpoint = string
+  })
+  description = "Prometheus workspace in observability_region to send metrics to, when the calling root module creates it itself (modules/central_observability). Null, the default, looks up the one with the alias observability_workspace_alias."
+  default     = null
 }
 
 variable "observability_workspace_alias" {

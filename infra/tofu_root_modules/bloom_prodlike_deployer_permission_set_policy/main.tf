@@ -1,4 +1,6 @@
 terraform {
+  required_version = ">= 1.8"
+
   backend "s3" {
     profile      = local.sso_profile_id
     region       = local.tofu_state_bucket_region
@@ -9,12 +11,16 @@ terraform {
 }
 
 locals {
-  bloom_deployment = "bloom-prod"
-  sso_profile_id   = "${local.bloom_deployment}-iam-admin"
+  bloom_deployment = "bloom-prodlike"
+
+  # bloom_prodlike is in the bloom_prod AWS account and is deployed with its permission sets, so the
+  # profiles and the permission set below are the bloom-prod ones.
+  sso_deployment = "bloom-prod"
+  sso_profile_id = "${local.sso_deployment}-iam-admin"
 
   # Profile with IAM permissions in the bloom deployment account, used to create customer managed policies
   # the permission set references.
-  deployer_sso_profile_id = "${local.bloom_deployment}-deployer-iam-admin"
+  deployer_sso_profile_id = "${local.sso_deployment}-deployer-iam-admin"
 
   tofu_state_bucket_region = "us-east-1"
   tofu_state_bucket_name   = "bloom-core-tofu-state-files"
@@ -47,8 +53,7 @@ module "deployer_permission_set" {
     aws.deployment_account = aws.deployment_account
   }
 
-  # source = "git::https://github.com/bloom-housing/bloom.git//infra/tofu_importable_modules/bloom_deployer_permission_set_policy?ref=main"
-  source = "../../tofu_importable_modules/bloom_deployer_permission_set_policy"
+  source = "../../tofu_importable_modules/bloomberg_deployer_permission_set_policy"
 
   iam_identity_center_instance_arn = local.iam_identity_center_instance_arn
   permission_set_arn               = local.deployer_permission_set_arn

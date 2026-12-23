@@ -1,16 +1,21 @@
 # Metrics from every jurisdiction go to one Prometheus workspace, created with Grafana and every
 # jurisdiction's dashboards by tofu_root_modules/bloomberg_shared. This stack only adds the
 # collector sidecars that send to it, so it looks the workspace up by its alias.
+#
+# A root module that creates its own workspace instead (tofu_root_modules/bloom_prodlike) passes it
+# in as var.prometheus_workspace, and nothing is looked up.
 locals {
-  prometheus = var.observability_collection_enabled ? {
-    arn              = data.aws_prometheus_workspace.central[0].arn
-    remote_write_url = "${data.aws_prometheus_workspace.central[0].prometheus_endpoint}api/v1/remote_write"
+  lookup_prometheus = var.observability_collection_enabled && var.prometheus_workspace == null
+
+  prometheus = !var.observability_collection_enabled ? null : {
+    arn              = local.lookup_prometheus ? data.aws_prometheus_workspace.central[0].arn : var.prometheus_workspace.arn
+    remote_write_url = "${local.lookup_prometheus ? data.aws_prometheus_workspace.central[0].prometheus_endpoint : var.prometheus_workspace.endpoint}api/v1/remote_write"
     region           = var.observability_region
-  } : null
+  }
 }
 
 data "aws_prometheus_workspaces" "central" {
-  count = var.observability_collection_enabled ? 1 : 0
+  count = local.lookup_prometheus ? 1 : 0
 
   region       = var.observability_region
   alias_prefix = var.observability_workspace_alias
@@ -24,7 +29,7 @@ data "aws_prometheus_workspaces" "central" {
 }
 
 data "aws_prometheus_workspace" "central" {
-  count = var.observability_collection_enabled ? 1 : 0
+  count = local.lookup_prometheus ? 1 : 0
 
   region = var.observability_region
   workspace_id = one([
